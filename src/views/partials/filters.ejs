@@ -1,0 +1,34 @@
+<% const d10 = (d) => d ? new Date(d).toISOString().slice(0, 10) : ''; const full = typeof fullFilters !== 'undefined' && fullFilters; %>
+<label><%= t('academic_year') %>
+  <select name="academicYear"><option value=""><%= t('all') %></option><% for (const y of years) { %><option <%= f.academicYear === y ? 'selected' : '' %>><%= y %></option><% } %></select>
+</label>
+<label><%= t('semester') %>
+  <select name="semester"><option value=""><%= t('all') %></option><% for (const s of [1, 2]) { %><option <%= f.semester === s ? 'selected' : '' %>><%= s %></option><% } %></select>
+</label>
+<label><%= t('date_from') %><input type="date" name="dateFrom" value="<%= d10(f.dateFrom) %>"></label>
+<label><%= t('date_to') %><input type="date" name="dateTo" value="<%= d10(f.dateTo) %>"></label>
+<label><%= t('school_dept') %>
+  <select name="departmentId"><option value=""><%= t('all') %></option>
+    <% for (const d of departments) { %><option value="<%= d._id %>" <%= String(f.departmentId) === String(d._id) ? 'selected' : '' %>><%= d.type === 'department' ? '— ' : '' %><%= d.name[lang] %></option><% } %>
+  </select>
+</label>
+<label><%= t('lesson_type') %>
+  <select name="lessonType"><option value=""><%= t('all') %></option><% for (const lt of ['lecture', 'practical', 'laboratory']) { %><option value="<%= lt %>" <%= f.lessonType === lt ? 'selected' : '' %>><%= formText(lang).lessonTypes[lt] %></option><% } %></select>
+</label>
+<% if (full) { %>
+<label><%= t('observer') %>
+  <select name="observerId"><option value=""><%= t('all') %></option><% for (const u of users) { %><option value="<%= u._id %>" <%= String(f.observerId) === String(u._id) ? 'selected' : '' %>><%= u.fullName %></option><% } %></select>
+</label>
+<label><%= t('observed') %>
+  <select name="observedId"><option value=""><%= t('all') %></option><% for (const u of users) { %><option value="<%= u._id %>" <%= String(f.observedId) === String(u._id) ? 'selected' : '' %>><%= u.fullName %></option><% } %></select>
+</label>
+<label><%= t('status') %>
+  <select name="status"><option value=""><%= t('all') %></option><% for (const s of ['draft', 'pending', 'returned', 'withdrawn', 'confirmed', 'overdue']) { %><option value="<%= s %>" <%= f.status === s ? 'selected' : '' %>><%= s === 'overdue' ? t('overdue') : t('st_' + s) %></option><% } %></select>
+</label>
+<label><%= t('template_lang') %>
+  <select name="lang"><option value=""><%= t('all') %></option><% for (const l of ['ru', 'kz', 'en']) { %><option value="<%= l %>" <%= f.lang === l ? 'selected' : '' %>><%= l.toUpperCase() %></option><% } %></select>
+</label>
+<label><%= t('conclusion') %>
+  <select name="conclusion"><option value=""><%= t('all') %></option><% for (const c of ['C1', 'C2', 'C3', 'C4']) { %><option <%= f.conclusion === c ? 'selected' : '' %>><%= c %></option><% } %></select>
+</label>
+<% } %>

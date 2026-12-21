@@ -1,0 +1,115 @@
+// Вход: OpenID Connect (Authorization Code + PKCE) или демо-режим без IdP.
+import { Router } from 'express';
+import * as oidc from 'openid-client';
+import { config } from '../config.js';
+import { getDb } from '../db/client.js';
+import { loginWithClaims } from '../auth/login.js';
+import { audit } from '../services/audit.js';
+import { LANGS } from '../domain/formTemplate.js';
+import { AppError } from '../errors.js';
+import { toId } from '../services/sheets.js';
+
+const r = Router();
+let oidcConfig;
+function getOidcConfig() {
+  const o = config.oidc;
+  if (!o.issuer || !o.clientId || !o.redirectUri) throw new Error('OIDC не настроен (OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_REDIRECT_URI)');
+  oidcConfig ??= oidc.discovery(new URL(o.issuer), o.clientId, o.clientSecret);
+  return oidcConfig;
+}
+
+r.get('/login', async (req, res) => {
+  if (req.user) return res.redirect('/');
+  const demoUsers = config.authMode === 'demo'
+    ? await getDb().collection('users').find({ active: true }, { projection: { fullName: 1, email: 1, roles: 1, position: 1 } }).sort({ fullName: 1 }).toArray()
+    : [];
+  res.render('login', { demoUsers, error: req.query.error ? res.locals.t(String(req.query.error).replace(/[^a-z_]/g, '')) : null });
+});
+
+r.post('/auth/demo', async (req, res) => {
+  if (config.authMode !== 'demo') throw new AppError(404, 'err_not_found');
+  const users = getDb().collection('users');
+  let claims;
+  if (req.body.userId) {
+    const u = await users.findOne({ _id: toId(String(req.body.userId)) });
+    if (!u) throw new AppError(404, 'err_not_found');
+    claims = { sub: u.oidcSub ?? `demo|${u.email}`, email: u.email, name: u.fullName };
+  } else {
+    const email = String(req.body.email ?? '').trim().toLowerCase().slice(0, 254);
+    if (!/^[^@\s]+@[^@\s]+$/.test(email)) throw new AppError(400, 'err_domain');
+    claims = { sub: `demo|${email}`, email, name: String(req.body.fullName ?? '').trim().slice(0, 300) || email };
+  }
+  try {
+    await loginWithClaims(req, claims);
+  } catch (e) {
+    if (e instanceof AppError) return res.redirect(`/login?error=${e.code}`);
+    throw e;
+  }
+  res.redirect('/');
+});
+
+r.get('/auth/oidc/login', async (req, res) => {
+  if (config.authMode !== 'oidc') throw new AppError(404, 'err_not_found');
+  const cfg = await getOidcConfig();
+  const codeVerifier = oidc.randomPKCECodeVerifier();
+  const state = oidc.randomState();
+  const nonce = oidc.randomNonce();
+  req.session.oidc = { codeVerifier, state, nonce };
+  const url = oidc.buildAuthorizationUrl(cfg, {
+    redirect_uri: config.oidc.redirectUri,
+    scope: 'openid profile email',
+    code_challenge: await oidc.calculatePKCECodeChallenge(codeVerifier),
+    code_challenge_method: 'S256',
+    state,
+    nonce,
+  });
+  res.redirect(url.href);
+});
+
+r.get('/auth/oidc/callback', async (req, res) => {
+  if (config.authMode !== 'oidc') throw new AppError(404, 'err_not_found');
+  const cfg = await getOidcConfig();
+  const saved = req.session.oidc ?? {};
+  delete req.session.oidc;
+  const current = new URL(req.originalUrl, config.oidc.redirectUri);
+  const tokens = await oidc.authorizationCodeGrant(cfg, current, {
+    pkceCodeVerifier: saved.codeVerifier, expectedState: saved.state, expectedNonce: saved.nonce, idTokenExpected: true,
+  });
+  const c = tokens.claims();
+  if (c.email_verified === false) return res.redirect('/login?error=err_domain');
+  const name = c.name ?? [c.family_name, c.given_name].filter(Boolean).join(' ');
+  try {
+    await loginWithClaims(req, { sub: c.sub, email: c.email, name });
+  } catch (e) {
+    if (e instanceof AppError) return res.redirect(`/login?error=${e.code}`);
+    throw e;
+  }
+  req.session.idToken = tokens.id_token;
+  res.redirect('/');
+});
+
+r.post('/logout', async (req, res) => {
+  const idToken = req.session.idToken;
+  if (req.user) await audit(req, 'logout', { objectType: 'user', objectId: req.user._id });
+  await new Promise((resolve) => req.session.destroy(resolve));
+  res.clearCookie('mv.sid');
+  if (config.authMode === 'oidc') {
+    // RP-initiated logout: завершаем сессию и в IdP.
+    const cfg = await getOidcConfig();
+    const url = oidc.buildEndSessionUrl(cfg, {
+      id_token_hint: idToken, post_logout_redirect_uri: config.oidc.postLogoutRedirectUri ?? `${config.baseUrl}/login`,
+    });
+    return res.redirect(url.href);
+  }
+  res.redirect('/login');
+});
+
+r.post('/lang', async (req, res) => {
+  const lang = LANGS.includes(req.body.lang) ? req.body.lang : 'ru';
+  req.session.lang = lang;
+  if (req.user) await getDb().collection('users').updateOne({ _id: req.user._id }, { $set: { uiLang: lang } });
+  const back = String(req.body.back ?? '/');
+  res.redirect(back.startsWith('/') && !back.startsWith('//') ? back : '/');
+});
+
+export default r;

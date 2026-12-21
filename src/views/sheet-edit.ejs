@@ -1,0 +1,126 @@
+<%- include('partials/head', { title: sheet.number }) %>
+<% const st = tpl.structure; const g = sheet.general || {}; const p = sheet.purpose || {}; const e = sheet.engagement || {};
+   const d10 = (d) => d ? new Date(d).toISOString().slice(0, 10) : ''; %>
+<div class="page-head">
+  <div>
+    <h1><%= tr.title %></h1>
+    <p class="muted"><%= sheet.number %> · v<%= sheet.templateVersion %> · <span class="st st-<%= sheet.status %>"><%= t('st_' + sheet.status) %></span></p>
+  </div>
+  <div class="actions">
+    <form method="post" action="/sheets/<%= sheet._id %>/lang" class="inline">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <label class="inline-label"><%= t('template_lang') %>
+        <select name="lang" data-autosubmit><% for (const l of ['ru','kz','en']) { %><option value="<%= l %>" <%= sheet.lang === l ? 'selected' : '' %>><%= l.toUpperCase() %></option><% } %></select>
+      </label>
+      <noscript><button class="btn small"><%= t('change_lang') %></button></noscript>
+    </form>
+    <a class="btn ghost" href="/sheets/<%= sheet._id %>/preview.pdf" target="_blank"><%= t('pdf_preview') %></a>
+  </div>
+</div>
+<% if (sheet.status === 'returned' && sheet.returnReason) { %><p class="alert warn"><b><%= t('st_returned') %>:</b> <%= sheet.returnReason %></p><% } %>
+
+<div class="sheet-layout">
+<nav class="toc" aria-label="<%= t('sections') %>">
+  <ol><% for (let i = 1; i <= 9; i++) { %><li><a href="#S<%= i %>" data-toc="S<%= i %>"><span class="dot"><%= i %></span><span><%= tr.sections['S' + i].replace(/^\d+\.\s*/, '') %></span></a></li><% } %></ol>
+</nav>
+<div>
+<form id="sheet-form" class="sheet-form" data-sheet-id="<%= sheet._id %>"
+      data-msg-ok="<%= t('autosave_ok') %>" data-msg-err="<%= t('autosave_err') %>" data-msg-pending="<%= t('autosave_pending') %>">
+  <fieldset id="S1">
+    <legend><%= tr.sections.S1 %></legend>
+    <div class="grid2">
+      <label><%= tr.fields.teacher %><input value="<%= sheet.observedName %>" disabled></label>
+      <label><%= tr.fields.date %><input type="date" name="general[date]" value="<%= d10(g.date) %>" max="<%= new Date().toISOString().slice(0,10) %>" data-field="general.date"></label>
+      <label><%= tr.fields.discipline %><input name="general[discipline]" value="<%= g.discipline %>" maxlength="300" list="dl-disciplines" data-field="general.discipline"></label>
+      <label><%= tr.fields.group %><input name="general[group]" value="<%= g.group %>" maxlength="300" list="dl-groups" data-field="general.group"></label>
+      <label><%= tr.fields.enrolled %><input type="number" min="0" max="10000" name="general[enrolled]" value="<%= g.enrolled ?? '' %>" data-field="general.enrolled"></label>
+      <label><%= tr.fields.present %><input type="number" min="0" max="10000" name="general[present]" value="<%= g.present ?? '' %>" data-field="general.present"></label>
+      <div class="field" data-field="general.lessonType"><span class="lbl"><%= tr.fields.lessonType %></span>
+        <% for (const c of st.lessonTypes) { %><label class="opt"><input type="radio" name="general[lessonType]" value="<%= c %>" <%= g.lessonType === c ? 'checked' : '' %>> <%= tr.lessonTypes[c] %></label><% } %>
+      </div>
+      <label><%= tr.fields.room %><input name="general[room]" value="<%= g.room %>" maxlength="300" data-field="general.room"></label>
+      <div class="field" data-field="general.time"><span class="lbl"><%= tr.fields.time %></span>
+        <input type="time" name="general[timeFrom]" value="<%= g.timeFrom %>"> – <input type="time" name="general[timeTo]" value="<%= g.timeTo %>">
+      </div>
+      <label class="span2"><%= tr.fields.topic %><input name="general[topic]" value="<%= g.topic %>" maxlength="300" data-field="general.topic"></label>
+    </div>
+  </fieldset>
+
+  <fieldset id="S2">
+    <legend><%= tr.sections.S2 %></legend>
+    <label data-field="purpose.text"><%= tr.fields.purpose %><textarea name="purpose[text]" rows="3" maxlength="4000"><%= p.text %></textarea></label>
+    <div class="field" data-field="purpose.visitType">
+      <% for (const c of st.visitTypes) { %><label class="opt"><input type="radio" name="purpose[visitType]" value="<%= c %>" <%= p.visitType === c ? 'checked' : '' %>> <%= tr.visitTypes[c] %></label><% } %>
+      <input name="purpose[otherText]" value="<%= p.otherText %>" maxlength="300" placeholder="<%= tr.fields.other %>" data-field="purpose.otherText">
+    </div>
+    <p class="muted small"><b><%= tr.fields.scale %>:</b> <%= st.scale.map((s) => `${s} – ${tr.scale[s]}`).join('; ') %></p>
+  </fieldset>
+
+  <% const scored = (code) => st.scoredSections.find((s) => s.code === code).criteria; %>
+  <% const scoreTable = (code, title) => { %>
+  <fieldset id="<%= code %>">
+    <legend><%= title %></legend>
+    <table class="scores">
+      <thead><tr><th><%= tr.fields.criterion %></th><% for (const s of st.scale) { %><th><%= s %></th><% } %></tr></thead>
+      <tbody>
+      <% for (const c of scored(code)) { %>
+        <tr data-field="scores.<%= c %>">
+          <td><b><%= c %>.</b> <%= tr.criteria[c] %></td>
+          <% for (const s of st.scale) { %><td title="<%= tr.scale[s] %>"><label class="score"><input type="radio" name="scores[<%= c %>]" value="<%= s %>" <%= sheet.scores && sheet.scores[c] === s ? 'checked' : '' %> aria-label="<%= c %> = <%= s %>"><span><%= s %></span></label></td><% } %>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+  </fieldset>
+  <% } %>
+  <% scoreTable('S3', tr.sections.S3); scoreTable('S4', tr.sections.S4); %>
+
+  <fieldset id="S5">
+    <legend><%= tr.sections.S5 %></legend>
+    <div class="field" data-field="engagement.level"><span class="lbl"><%= tr.sections.S5_1 %></span>
+      <% for (const c of st.engagementLevels) { %><label class="opt"><input type="radio" name="engagement[level]" value="<%= c %>" <%= e.level === c ? 'checked' : '' %>> <%= tr.engagementLevels[c] %></label><% } %>
+    </div>
+    <div class="field"><span class="lbl"><%= tr.fields.activities %></span>
+      <% for (const c of st.activities) { %><label class="opt"><input type="checkbox" name="engagement[activities][]" value="<%= c %>" <%= (e.activities || []).includes(c) ? 'checked' : '' %>> <%= tr.activities[c] %></label><% } %>
+      <input name="engagement[activitiesOther]" value="<%= e.activitiesOther %>" maxlength="300" placeholder="<%= tr.fields.other %>" data-field="engagement.activitiesOther">
+    </div>
+    <div class="field"><span class="lbl"><%= tr.sections.S5_2 %> — <%= tr.fields.practice %></span>
+      <% for (const c of st.practiceElements) { %><label class="opt"><input type="checkbox" name="practice[]" value="<%= c %>" <%= (sheet.practice || []).includes(c) ? 'checked' : '' %>> <%= tr.practiceElements[c] %></label><% } %>
+    </div>
+  </fieldset>
+
+  <% scoreTable('S6', tr.sections.S6); %>
+
+  <% for (const [sec, key] of [['S7', 'strengths'], ['S8', 'recommendations']]) { %>
+  <fieldset id="<%= sec %>" data-any data-field="<%= key %>">
+    <legend><%= tr.sections[sec] %></legend>
+    <% for (let i = 0; i < 3; i++) { %>
+      <label class="numbered"><span><%= i + 1 %>.</span><textarea name="<%= key %>[<%= i %>]" rows="2" maxlength="2000"><%= (sheet[key] || [])[i] || '' %></textarea></label>
+    <% } %>
+  </fieldset>
+  <% } %>
+
+  <fieldset id="S9" data-field="conclusion">
+    <legend><%= tr.sections.S9 %></legend>
+    <% for (const c of st.conclusions) { %><label class="opt block"><input type="radio" name="conclusion" value="<%= c %>" <%= sheet.conclusion === c ? 'checked' : '' %>> <span><b><%= c %></b> <%= tr.conclusions[c] %></span></label><% } %>
+  </fieldset>
+</form>
+<datalist id="dl-disciplines"><% for (const c of catalog.filter((x) => x.kind === 'discipline')) { %><option value="<%= c.value %>"><% } %></datalist>
+<datalist id="dl-groups"><% for (const c of catalog.filter((x) => x.kind === 'group')) { %><option value="<%= c.value %>"><% } %></datalist>
+
+<div class="sticky-actions">
+  <a class="btn primary" href="/sheets/<%= sheet._id %>/sign" data-save-first><%= t('to_signing') %></a>
+  <% if (['draft', 'withdrawn'].includes(sheet.status)) { %>
+    <form method="post" action="/sheets/<%= sheet._id %>/delete" class="inline" data-confirm="<%= t('delete') %>?">
+      <input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn danger"><%= t('delete') %></button>
+    </form>
+  <% } %>
+  <p class="autosave muted" id="autosave-status" aria-live="polite"></p>
+</div>
+</div>
+</div>
+
+<% if (history.length > 1) { %>
+<section class="card"><h2><%= t('history') %></h2><%- include('partials/history', { history }) %></section>
+<% } %>
+<%- include('partials/foot') %>

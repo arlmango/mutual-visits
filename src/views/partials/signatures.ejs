@@ -1,0 +1,16 @@
+<% if (!signatures.length) { %><p class="muted"><%= t('no_items') %></p><% } %>
+<div class="sigs">
+<% for (const s of signatures) { %>
+  <div class="sig <%= s.status %> <%= s.legal ? 'legal' : 'demo' %>">
+    <b><%= t(s.role === 'observer' ? 'observer' : 'observed') %>:</b> <%= s.signerName %>
+    <span class="st <%= s.status === 'valid' ? 'st-confirmed' : 'st-returned' %>"><%= t(s.status === 'valid' ? 'sig_valid' : 'sig_annulled') %></span>
+    <% if (!s.legal) { %><span class="st st-demo"><%= t('demo_badge') %></span><% } %>
+    <div class="small muted">
+      <%= t('cert_serial') %>: <%= s.certSerial %> · <%= t('iin') %>: <%= s.certIinMasked %> ·
+      <%= t('signed_at') %>: <%= new Date(s.tspTime ?? s.signedAt).toISOString().replace('T', ' ').slice(0, 19) %> UTC ·
+      <%= t('ocsp') %>: <%= s.ocsp ?? '—' %> · SHA-256: <code><%= s.docSha256.slice(0, 16) %>…</code>
+      <% if (s.annulReason) { %> · <%= s.annulReason %><% } %>
+    </div>
+  </div>
+<% } %>
+</div>

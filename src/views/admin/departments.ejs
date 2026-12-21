@@ -1,0 +1,23 @@
+<%- include('../partials/head', { title: t('departments') }) %>
+<%- include('../partials/admin-tabs') %>
+<h1><%= t('departments') %></h1>
+<% const row = (d) => { const fid = 'd-' + (d ? d._id : 'new'); %>
+  <tr>
+    <td><input name="code" form="<%= fid %>" value="<%= d ? d.code : '' %>" required maxlength="50" size="8"></td>
+    <td><select name="type" form="<%= fid %>"><option value="school" <%= d && d.type === 'school' ? 'selected' : '' %>><%= t('school') %></option><option value="department" <%= !d || d.type === 'department' ? 'selected' : '' %>><%= t('department') %></option></select></td>
+    <td><input name="name_ru" form="<%= fid %>" value="<%= d ? d.name.ru : '' %>" required maxlength="300"></td>
+    <td><input name="name_kz" form="<%= fid %>" value="<%= d ? d.name.kz : '' %>" maxlength="300"></td>
+    <td><input name="name_en" form="<%= fid %>" value="<%= d ? d.name.en : '' %>" maxlength="300"></td>
+    <td><select name="parentId" form="<%= fid %>"><option value=""></option>
+      <% for (const p of departments.filter((x) => x.type === 'school')) { %><option value="<%= p._id %>" <%= d && String(d.parentId) === String(p._id) ? 'selected' : '' %>><%= p.code %></option><% } %>
+    </select></td>
+    <td><form method="post" action="/admin/departments" id="<%= fid %>"><input type="hidden" name="_csrf" value="<%= csrf %>"><% if (d) { %><input type="hidden" name="id" value="<%= d._id %>"><% } %><button class="btn small"><%= d ? t('save') : t('add') %></button></form></td>
+  </tr>
+<% } %>
+<div class="table-wrap">
+<table class="table compact">
+  <thead><tr><th><%= t('code') %></th><th><%= t('type') %></th><th>RU</th><th>KZ</th><th>EN</th><th><%= t('parent') %></th><th></th></tr></thead>
+  <tbody><% for (const d of departments) row(d); row(null); %></tbody>
+</table>
+</div>
+<%- include('../partials/foot') %>

@@ -1,0 +1,15 @@
+<%- include('partials/head', { title: t('nav_notifications') }) %>
+<div class="page-head">
+  <h1><%= t('nav_notifications') %></h1>
+  <form method="post" action="/notifications/read"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn ghost"><%= t('mark_read') %></button></form>
+</div>
+<ul class="notif">
+  <% if (!items.length) { %><li class="muted"><%= t('no_items') %></li><% } %>
+  <% for (const n of items) { %>
+    <li class="<%= n.readAt ? '' : 'unread' %>">
+      <span class="small muted"><%= fdt(n.createdAt) %></span>
+      <% if (n.link) { %><a href="<%= n.link %>"><%= n.text %></a><% } else { %><%= n.text %><% } %>
+    </li>
+  <% } %>
+</ul>
+<%- include('partials/foot') %>

@@ -1,0 +1,8 @@
+<% const side = ['returned', 'withdrawn'].includes(sheet.status);
+   const steps = ['draft', side ? sheet.status : 'pending', 'confirmed'];
+   const at = steps.indexOf(sheet.status); %>
+<ol class="steps">
+  <% steps.forEach((s, i) => { const done = i < at || sheet.status === 'confirmed'; %>
+  <li class="<%= done ? 'done' : i === at ? 'now st-' + s : '' %>" <%- i === at ? 'aria-current="step"' : '' %>><span class="dot"><% if (done) { %><%- icon('check') %><% } else { %><%= i + 1 %><% } %></span><%= t('st_' + s) %></li>
+  <% }); %>
+</ol>

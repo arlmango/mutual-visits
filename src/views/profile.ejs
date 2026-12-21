@@ -1,0 +1,35 @@
+<%- include('partials/head', { title: t('profile_title') }) %>
+<section class="card narrow">
+  <h1><%= t('profile_title') %></h1>
+  <% if (!user.profileComplete) { %><p class="alert warn"><%= t('profile_incomplete') %></p><% } %>
+  <% if (saved) { %><p class="alert ok"><%= t('saved') %></p><% } %>
+  <dl class="kv">
+    <dt><%= t('full_name') %></dt><dd><%= user.fullName %></dd>
+    <dt><%= t('email') %></dt><dd><%= user.email %></dd>
+    <dt><%= t('roles') %></dt><dd><% for (const r of user.roles) { %><span class="pill"><%= t('role_' + r) %></span> <% } %></dd>
+  </dl>
+  <form method="post" action="/profile" class="form-grid">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label class="<%= errors.includes('department') ? 'invalid' : '' %>"><%= t('school_dept') %>
+      <select name="departmentId" required>
+        <option value=""></option>
+        <% for (const d of departments) { %>
+          <option value="<%= d._id %>" <%= String(user.departmentId) === String(d._id) ? 'selected' : '' %>><%= d.type === 'department' ? '— ' : '' %><%= d.name[lang] %></option>
+        <% } %>
+      </select>
+    </label>
+    <label class="<%= errors.includes('position') ? 'invalid' : '' %>"><%= t('position') %>
+      <input name="position" value="<%= user.position ?? '' %>" maxlength="200" required>
+    </label>
+    <label class="<%= errors.includes('iin') ? 'invalid' : '' %>"><%= t('iin') %>
+      <input name="iin" inputmode="numeric" pattern="\d{12}" maxlength="12" autocomplete="off" placeholder="<%= user.iinMasked ?? '' %>">
+      <small class="muted"><%= t('iin_hint') %><% if (user.iinMasked) { %> <%= t('iin_current') %>: <%= user.iinMasked %><% } %></small>
+      <% if (errors.includes('iin')) { %><small class="err"><%= t('iin_invalid') %></small><% } %>
+    </label>
+    <label><%= t('ui_language') %>
+      <select name="uiLang"><% for (const l of ['ru','kz','en']) { %><option value="<%= l %>" <%= lang === l ? 'selected' : '' %>><%= l.toUpperCase() %></option><% } %></select>
+    </label>
+    <button class="btn primary"><%= t('save') %></button>
+  </form>
+</section>
+<%- include('partials/foot') %>

@@ -1,0 +1,66 @@
+<%- include('../partials/head', { title: t('analytics') }) %>
+<h1><%= t('analytics') %></h1>
+<form method="get" class="filters card">
+  <%- include('../partials/filters', { fullFilters: false }) %>
+  <button class="btn primary"><%= t('filter') %></button>
+  <a class="btn ghost" href="/admin/analytics"><%= t('reset') %></a>
+  <a class="btn" href="/admin/analytics/export.xlsx?<%= qs %>"><%= t('download_xlsx') %></a>
+</form>
+<% const L = (o) => (o && (o[lang] || o.ru)) || '—';
+   const chart = (id, title, cfg) => { %>
+  <section class="card chart-card">
+    <div class="head"><h2><%= title %></h2>
+      <span><button type="button" class="btn small" data-png="<%= id %>"><%= t('download_png') %></button>
+      <a class="btn small" href="/admin/analytics/export.xlsx?<%= qs %>"><%= t('download_xlsx') %></a></span></div>
+    <div class="plot <%= cfg.labels.length > 6 && cfg.horizontal ? 'tall' : '' %>"><canvas id="<%= id %>" role="img" aria-label="<%= title %>" data-chart="<%= JSON.stringify(cfg) %>"></canvas></div>
+  </section>
+<% } %>
+<div class="kpis">
+  <div class="kpi"><span class="muted"><%= t('total_visits') %></span><b><%= a.total %></b></div>
+  <div class="kpi"><span class="muted"><%= t('coverage') %></span><b><%= a.coverage.share == null ? '—' : Math.round(a.coverage.share * 100) + '%' %></b><span class="small muted"><%= a.coverage.covered %>/<%= a.coverage.teachers %></span></div>
+  <div class="kpi"><span class="muted"><%= t('pending_count') %></span><b><%= a.timing.pending %></b></div>
+  <div class="kpi <%= a.timing.overdue ? 'bad' : '' %>"><span class="muted"><%= t('overdue_count') %></span><b><%= a.timing.overdue %></b></div>
+  <div class="kpi"><span class="muted"><%= t('avg_confirm_days') %></span><b><%= a.timing.avgConfirmDays ?? '—' %></b></div>
+  <div class="kpi"><span class="muted"><%= t('period') %></span><b><%= a.period ? a.period.academicYear + ' / ' + a.period.semester : '—' %></b></div>
+</div>
+<div class="charts">
+  <% chart('c-month', t('visits_by_month'), { type: 'bar', labels: a.byMonth.map((x) => x._id), datasets: [{ label: t('total_visits'), data: a.byMonth.map((x) => x.n) }] }); %>
+  <% chart('c-dept', t('visits_by_dept'), { type: 'bar', horizontal: true, labels: a.byDept.map((x) => L(x.name)), datasets: [{ label: t('total_visits'), data: a.byDept.map((x) => x.n) }] }); %>
+  <% chart('c-sections', t('avg_sections'), { type: 'bar', horizontal: true, max: 3, labels: a.sections.map((s) => tr.sections[s.code]), datasets: [{ label: t('section_avg'), data: a.sections.map((s) => s.avg) }] }); %>
+  <% chart('c-criteria', t('avg_criteria'), { type: 'bar', max: 3, labels: a.criteria.map((c) => c.code), hints: a.criteria.map((c) => tr.criteria[c.code]), datasets: [{ label: t('section_avg'), data: a.criteria.map((c) => c.avg) }] }); %>
+  <% chart('c-dist', t('score_dist'), { type: 'bar', stacked: true, ordinal: true, labels: a.criteria.map((c) => c.code), datasets: [0, 1, 2, 3].map((v) => ({ label: String(v), data: a.criteria.map((c) => c.dist[v]) })) }); %>
+  <% chart('c-concl', t('conclusions_dist'), { type: 'bar', horizontal: true, labels: Object.keys(a.conclusions), hints: Object.keys(a.conclusions).map((k) => tr.conclusions[k]), datasets: [{ label: 'n', data: Object.values(a.conclusions) }] }); %>
+  <% chart('c-eng', t('engagement'), { type: 'bar', horizontal: true, labels: Object.keys(a.engagement).map((k) => tr.engagementLevels[k]), datasets: [{ label: 'n', data: Object.values(a.engagement) }] }); %>
+  <% chart('c-act', t('activities_freq'), { type: 'bar', horizontal: true, labels: Object.keys(a.activities).map((k) => tr.activities[k]), datasets: [{ label: 'n', data: Object.values(a.activities) }] }); %>
+  <% chart('c-prac', t('practice_freq'), { type: 'bar', horizontal: true, labels: Object.keys(a.practice).map((k) => tr.practiceElements[k]), datasets: [{ label: 'n', data: Object.values(a.practice) }] }); %>
+  <% chart('c-cov', t('coverage'), { type: 'bar', horizontal: true, labels: a.coverage.byDept.map((c) => L(c.name)), datasets: [{ label: t('received'), data: a.coverage.byDept.map((c) => c.covered) }, { label: t('users'), data: a.coverage.byDept.map((c) => c.total) }] }); %>
+</div>
+
+<section class="card">
+  <h2><%= t('plan') %></h2>
+  <div class="table-wrap"><table class="table compact">
+    <thead><tr><th><%= t('full_name') %></th><th><%= t('department') %></th><th><%= t('conducted') %></th><th><%= t('received') %></th><th><%= t('norm') %></th><th></th></tr></thead>
+    <tbody><% for (const p of a.plan) { %><tr><td><%= p.name %></td><td><%= L(p.department) %></td><td><%= p.conducted %></td><td><%= p.received %></td><td><%= p.normConduct %> / <%= p.normReceive %></td><td><%= p.done ? '✓' : '' %></td></tr><% } %></tbody>
+  </table></div>
+</section>
+
+<section class="card">
+  <h2><%= t('weakest') %></h2>
+  <ol><% for (const c of a.weakest) { %><li><b><%= c.code %></b> (<%= c.avg %>) <%= tr.criteria[c.code] %></li><% } %></ol>
+  <h2><%= t('need_revisit') %></h2>
+  <ul><% for (const r of a.revisit) { %><li><a href="/sheets/<%= r._id %>"><%= r.number %></a> — <%= r.observedName %> (<%= r.conclusion %>, <%= r.date ? fd(r.date) : '' %>)</li><% } %>
+  <% if (!a.revisit.length) { %><li class="muted"><%= t('no_items') %></li><% } %></ul>
+</section>
+
+<section class="card">
+  <h2><%= t('matrix') %></h2>
+  <% const obs = [...new Set(a.matrix.map((m) => m.observer))]; const vis = [...new Set(a.matrix.map((m) => m.observed))];
+     const cell = new Map(a.matrix.map((m) => [m.observer + '|' + m.observed, m.n])); %>
+  <div class="table-wrap"><table class="table compact matrix">
+    <thead><tr><th><%= t('observer') %> \ <%= t('observed') %></th><% for (const v of vis) { %><th><%= v %></th><% } %></tr></thead>
+    <tbody><% for (const o of obs) { %><tr><th><%= o %></th><% for (const v of vis) { %><% const n = cell.get(o + '|' + v) || 0; %><td class="mx mx<%= Math.min(n, 3) %>"><%= n || '' %></td><% } %></tr><% } %></tbody>
+  </table></div>
+</section>
+<script src="/vendor/chart.umd.min.js"></script>
+<script src="/static/charts.js?v=<%= assetVersion %>"></script>
+<%- include('../partials/foot') %>

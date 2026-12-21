@@ -1,0 +1,22 @@
+<%- include('../partials/head', { title: t('catalog') }) %>
+<%- include('../partials/admin-tabs') %>
+<h1><%= t('catalog') %></h1>
+<div class="two">
+<% for (const [kind, label] of [['discipline', 'disciplines'], ['group', 'groups']]) { %>
+<section class="card">
+  <h2><%= t(label) %></h2>
+  <ul class="chips">
+    <% for (const it of items.filter((i) => i.kind === kind)) { %>
+      <li><%= it.value %>
+        <form method="post" action="/admin/catalog" class="inline"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="deleteId" value="<%= it._id %>"><button class="link err" aria-label="<%= t('delete') %>: <%= it.value %>">×</button></form>
+      </li>
+    <% } %>
+  </ul>
+  <form method="post" action="/admin/catalog" class="filters">
+    <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="kind" value="<%= kind %>">
+    <input name="value" maxlength="300" required><button class="btn small"><%= t('add') %></button>
+  </form>
+</section>
+<% } %>
+</div>
+<%- include('../partials/foot') %>

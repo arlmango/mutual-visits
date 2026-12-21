@@ -1,0 +1,51 @@
+<%- include('partials/head', { title: sheet.number }) %>
+<div class="sheet-hero">
+  <p class="num"><%= sheet.number %> · <%= sheet.lang.toUpperCase() %> · v<%= sheet.templateVersion %></p>
+  <h1><%= tr.title %></h1>
+  <div class="pair">
+    <div class="person"><span class="ava"><%= initials(sheet.observerName) %></span><span><small><%= t('observer') %></small><b><%= sheet.observerName %></b></span></div>
+    <div class="person"><span class="ava"><%= initials(sheet.observedName) %></span><span><small><%= t('observed') %></small><b><%= sheet.observedName %></b></span></div>
+  </div>
+  <%- include('partials/steps') %>
+  <% if (sheet.status === 'pending') { %><p class="due"><%= t('due') %>: <b class="num"><%= fd(sheet.dueAt) %></b><% if (sheet.overdue) { %> <span class="st st-overdue"><%= t('overdue') %></span><% } %></p><% } %>
+</div>
+
+<% if (sheet.status === 'pending' && role === 'observed') { %>
+<section class="card actions-card">
+  <a class="btn primary" href="/sheets/<%= sheet._id %>/sign"><%= t('sign_confirm') %></a>
+  <form method="post" action="/sheets/<%= sheet._id %>/return" class="return-form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label><%= t('return_reason') %><textarea name="reason" required maxlength="2000" rows="2"></textarea></label>
+    <button class="btn danger"><%= t('return') %></button>
+  </form>
+</section>
+<% } %>
+<% if (sheet.status === 'pending' && role === 'observer') { %>
+<section class="card actions-card">
+  <form method="post" action="/sheets/<%= sheet._id %>/withdraw" data-confirm="<%= t('withdraw') %>?">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <button class="btn danger"><%= t('withdraw') %></button>
+  </form>
+</section>
+<% } %>
+
+<% if (['pending', 'confirmed'].includes(sheet.status)) { %>
+<section class="card">
+  <h2><%= t('downloads') %></h2>
+  <div class="downloads">
+    <a class="btn" href="/sheets/<%= sheet._id %>/original.pdf"><%= t('dl_original') %> (<%= sheet.lang.toUpperCase() %>)</a>
+    <% if (sheet.status === 'confirmed') { %>
+      <a class="btn" href="/sheets/<%= sheet._id %>/signature"><%= signatures.some((s) => s.legal) ? t('dl_cms') : t('dl_demo_sig') %></a>
+    <% } %>
+    <% for (const l of ['ru', 'kz', 'en']) { %>
+      <a class="btn ghost" href="/sheets/<%= sheet._id %>/pdf/<%= l %>"><%= l === sheet.lang ? t('dl_print') : t('dl_translation') + ' ' + l.toUpperCase() %></a>
+    <% } %>
+  </div>
+  <p class="small muted">QR: <a href="<%= verifyUrl %>"><%= verifyUrl %></a></p>
+</section>
+<% } %>
+
+<section class="card"><%- include('partials/sheet-content') %></section>
+<section class="card"><h2><%= t('signatures') %></h2><%- include('partials/signatures') %></section>
+<section class="card"><h2><%= t('history') %></h2><%- include('partials/history') %></section>
+<%- include('partials/foot') %>

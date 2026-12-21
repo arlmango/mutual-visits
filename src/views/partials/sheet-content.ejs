@@ -1,0 +1,43 @@
+<% const st = tpl.structure; const g = sheet.general || {}; const p = sheet.purpose || {}; const e = sheet.engagement || {};
+   const d10 = (d) => fd(d) || '—'; %>
+<div class="sheet-read">
+  <h2><%= tr.sections.S1 %></h2>
+  <dl class="kv">
+    <dt><%= tr.fields.teacher %></dt><dd><%= sheet.observedName %></dd>
+    <dt><%= tr.fields.date %></dt><dd><%= d10(g.date) %></dd>
+    <dt><%= tr.fields.discipline %></dt><dd><%= g.discipline %></dd>
+    <dt><%= tr.fields.group %></dt><dd><%= g.group %></dd>
+    <dt><%= tr.fields.students %></dt><dd><%= g.enrolled ?? '—' %> / <%= g.present ?? '—' %></dd>
+    <dt><%= tr.fields.lessonType %></dt><dd><%= g.lessonType ? tr.lessonTypes[g.lessonType] : '—' %></dd>
+    <dt><%= tr.fields.room %></dt><dd><%= g.room %></dd>
+    <dt><%= tr.fields.time %></dt><dd><%= g.timeFrom %> – <%= g.timeTo %></dd>
+    <dt><%= tr.fields.topic %></dt><dd><%= g.topic %></dd>
+  </dl>
+  <h2><%= tr.sections.S2 %></h2>
+  <p class="pre"><%= p.text %></p>
+  <p><%= p.visitType ? tr.visitTypes[p.visitType] : '—' %><%= p.visitType === 'other' && p.otherText ? ': ' + p.otherText : '' %></p>
+  <% for (const [code, title] of [['S3', tr.sections.S3], ['S4', tr.sections.S4], ['S6', tr.sections.S6]]) { %>
+    <% if (code === 'S6') { %>
+      <h2><%= tr.sections.S5 %></h2>
+      <p><b><%= tr.sections.S5_1 %>:</b> <%= e.level ? tr.engagementLevels[e.level] : '—' %></p>
+      <p><b><%= tr.fields.activities %>:</b> <%= (e.activities || []).map((c) => tr.activities[c]).join(', ') || '—' %><%= e.activitiesOther ? ' (' + e.activitiesOther + ')' : '' %></p>
+      <p><b><%= tr.sections.S5_2 %>:</b> <%= (sheet.practice || []).map((c) => tr.practiceElements[c]).join(', ') || '—' %></p>
+    <% } %>
+    <h2><%= title %></h2>
+    <table class="scores ro">
+      <thead><tr><th><%= tr.fields.criterion %></th><% for (const s of st.scale) { %><th><%= s %></th><% } %></tr></thead>
+      <tbody>
+      <% for (const c of st.scoredSections.find((s) => s.code === code).criteria) { %>
+        <tr><td><b><%= c %>.</b> <%= tr.criteria[c] %></td><% for (const s of st.scale) { %><td><% const on = sheet.scores && sheet.scores[c] === s; %><span class="cell <%= on ? 'on v' + s : '' %>"><%= on ? s : '' %></span></td><% } %></tr>
+      <% } %>
+      </tbody>
+    </table>
+  <% } %>
+  <% for (const [sec, key] of [['S7', 'strengths'], ['S8', 'recommendations']]) { %>
+    <h2><%= tr.sections[sec] %></h2>
+    <ol><% for (const x of (sheet[key] || []).filter(Boolean)) { %><li class="pre"><%= x %></li><% } %></ol>
+  <% } %>
+  <h2><%= tr.sections.S9 %></h2>
+  <% for (const c of st.conclusions) { %><p class="concl <%= sheet.conclusion === c ? 'on' : '' %>"><span class="cell <%= sheet.conclusion === c ? 'on' : '' %>"><% if (sheet.conclusion === c) { %><%- icon('check') %><% } %></span><span><b><%= c %></b> <%= tr.conclusions[c] %></span></p><% } %>
+  <% if (sheet.observedComment) { %><h2><%= t('observed_comment') %></h2><p class="pre"><%= sheet.observedComment %></p><% } %>
+</div>

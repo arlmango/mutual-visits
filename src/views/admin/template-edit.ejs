@@ -1,0 +1,32 @@
+<%- include('../partials/head', { title: t('templates') }) %>
+<%- include('../partials/admin-tabs') %>
+<h1><%= tpl.code %> v<%= tpl.version %> — <%= tpl.status %></h1>
+<% const editable = tpl.status === 'draft';
+   const rows = [];
+   const walk = (obj, prefix) => { for (const [k, v] of Object.entries(obj)) { if (typeof v === 'string') rows.push([...prefix, k]); else walk(v, [...prefix, k]); } };
+   walk(tpl.translations.ru, []);
+   const get = (l, p) => p.reduce((o, k) => (o == null ? undefined : o[k]), tpl.translations[l]); %>
+<% if (!editable) { %><p class="alert warn">Published / archived — read-only.</p><% } %>
+<form method="post" action="/admin/templates/<%= tpl._id %>">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <div class="table-wrap">
+  <table class="table compact tr-grid">
+    <thead><tr><th><%= t('code') %></th><% for (const l of langs) { %><th><%= l.toUpperCase() %></th><% } %></tr></thead>
+    <tbody>
+    <% for (const p of rows) { %>
+      <tr><td class="small"><code><%= p.join('.') %></code></td>
+      <% for (const l of langs) { %>
+        <td><% if (editable) { %><textarea name="tr[<%= l %>]<%= p.map((k) => '[' + k + ']').join('') %>" rows="2" maxlength="1000"><%= get(l, p) %></textarea><% } else { %><%= get(l, p) %><% } %></td>
+      <% } %></tr>
+    <% } %>
+    </tbody>
+  </table>
+  </div>
+  <% if (editable) { %>
+    <div class="sticky-actions">
+      <button class="btn"><%= t('save') %></button>
+      <button class="btn primary" name="publish" value="1"><%= t('publish') %></button>
+    </div>
+  <% } %>
+</form>
+<%- include('../partials/foot') %>

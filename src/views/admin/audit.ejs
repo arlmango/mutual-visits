@@ -1,0 +1,26 @@
+<%- include('../partials/head', { title: t('audit_log') }) %>
+<%- include('../partials/admin-tabs') %>
+<h1><%= t('audit_log') %></h1>
+<form method="get" class="filters">
+  <label><%= t('action') %><input name="action" value="<%= action %>" placeholder="sheet_sign"></label>
+  <button class="btn"><%= t('filter') %></button>
+</form>
+<div class="table-wrap">
+<table class="table compact">
+  <thead><tr><th><%= t('when') %></th><th><%= t('who') %></th><th><%= t('ip') %></th><th><%= t('action') %></th><th><%= t('object') %></th><th></th></tr></thead>
+  <tbody>
+  <% for (const a of items) { %>
+    <tr>
+      <td><%= new Date(a.at).toISOString().replace('T', ' ').slice(0, 19) %></td>
+      <td><%= a.userName ?? '—' %></td>
+      <td><%= a.ip ?? '' %></td>
+      <td><code><%= a.action %></code></td>
+      <td><%= a.objectType ?? '' %> <%= a.objectId ?? '' %></td>
+      <td class="small"><code><%= a.details ? JSON.stringify(a.details).slice(0, 200) : '' %></code></td>
+    </tr>
+  <% } %>
+  </tbody>
+</table>
+</div>
+<p class="pager"><% if (page > 0) { %><a href="?action=<%= action %>&page=<%= page - 1 %>">←</a><% } %> <%= page + 1 %> <% if (items.length === 100) { %><a href="?action=<%= action %>&page=<%= page + 1 %>">→</a><% } %></p>
+<%- include('../partials/foot') %>

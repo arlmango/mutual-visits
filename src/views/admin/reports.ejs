@@ -1,0 +1,28 @@
+<%- include('../partials/head', { title: t('reports') }) %>
+<h1><%= t('reports') %></h1>
+<form method="post" action="/admin/reports" class="filters card">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <%- include('../partials/filters', { fullFilters: false }) %>
+  <label><%= t('lang') %>
+    <select name="reportLang"><% for (const l of ['ru', 'kz', 'en']) { %><option value="<%= l %>" <%= lang === l ? 'selected' : '' %>><%= l.toUpperCase() %></option><% } %></select>
+  </label>
+  <button class="btn primary"><%= t('generate') %></button>
+</form>
+<div class="table-wrap">
+<table class="table compact">
+  <thead><tr><th><%= t('created') %></th><th><%= t('author') %></th><th><%= t('params') %></th><th><%= t('status') %></th><th></th></tr></thead>
+  <tbody>
+  <% if (!reports.length) { %><tr><td colspan="5" class="muted"><%= t('no_items') %></td></tr><% } %>
+  <% for (const r of reports) { %>
+    <tr>
+      <td><%= fdt(r.createdAt) %></td>
+      <td><%= r.authorName %></td>
+      <td><code><%= r.params.lang.toUpperCase() %> <%= decodeURIComponent(r.params.query || '') || t('all') %></code></td>
+      <td><%= t('report_' + r.status) %><% if (r.durationMs) { %> <span class="small muted">(<%= (r.durationMs / 1000).toFixed(1) %> s)</span><% } %></td>
+      <td><% if (r.status === 'ready') { %><a class="btn small" href="/admin/reports/<%= r._id %>/pdf">PDF</a> <a class="btn small" href="/admin/reports/<%= r._id %>/xlsx">XLSX</a><% } %></td>
+    </tr>
+  <% } %>
+  </tbody>
+</table>
+</div>
+<%- include('../partials/foot') %>

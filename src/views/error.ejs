@@ -1,0 +1,8 @@
+<%- include('partials/head', { title: String(status) }) %>
+<section class="card narrow">
+  <h1><%= status %></h1>
+  <p class="alert error"><%= message %></p>
+  <% if (details) { %><ul class="errors"><% for (const e of details) { %><li><%= e.field %>: <%= t('ve_' + e.code) %></li><% } %></ul><% } %>
+  <a class="btn" href="/"><%= t('back') %></a>
+</section>
+<%- include('partials/foot') %>

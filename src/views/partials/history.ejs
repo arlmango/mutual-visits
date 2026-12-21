@@ -1,0 +1,15 @@
+<div class="table-wrap">
+<table class="table compact">
+  <thead><tr><th><%= t('when') %></th><th><%= t('status') %></th><th><%= t('who') %></th><th></th></tr></thead>
+  <tbody>
+  <% for (const h of history) { %>
+    <tr>
+      <td><%= fdt(h.at) %></td>
+      <td><%= h.from ? t('st_' + h.from) + ' → ' : '' %><b><%= t('st_' + h.to) %></b></td>
+      <td><%= h.byName ?? '' %></td>
+      <td><%= h.comment ?? '' %></td>
+    </tr>
+  <% } %>
+  </tbody>
+</table>
+</div>

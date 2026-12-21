@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="<%= lang === 'kz' ? 'kk' : lang %>">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#12382f">
+  <meta name="csrf-token" content="<%= csrf %>">
+  <title><%= typeof title !== 'undefined' ? title + ' · ' : '' %><%= t('app_name') %></title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/vendor/fonts/geologica/index.css">
+  <link rel="stylesheet" href="/vendor/fonts/golos-text/index.css">
+  <link rel="stylesheet" href="/static/style.css?v=<%= assetVersion %>">
+  <link rel="stylesheet" href="/static/pages.css?v=<%= assetVersion %>">
+</head>
+<% const item = (href, ic, label, on) => { %><a href="<%= href %>" class="<%= on ? 'on' : '' %>" <%- on ? 'aria-current="page"' : '' %>><%- icon(ic) %><span><%= label %></span></a><% }; %>
+<body class="<%= user ? 'with-side' : 'guest' %>">
+<header class="side" id="side">
+  <div class="side-top">
+    <a class="brand" href="/"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><%= t('app_name') %></span></a>
+    <% if (user) { %><button type="button" class="menu-btn" data-menu aria-controls="side-body" aria-expanded="false" aria-label="<%= t('menu') %>"><%- icon('menu') %></button><% } %>
+  </div>
+  <div class="side-body" id="side-body">
+  <% if (user) { %>
+    <% if (user.profileComplete && hasRole('teacher')) { %><a href="/sheets/new" class="new-btn"><%- icon('plus') %><%= t('nav_new') %></a><% } %>
+    <nav class="nav">
+      <% item('/my/visited', 'out', t('nav_visited'), path.startsWith('/my/visited')); %>
+      <% item('/my/observed', 'in', t('nav_visited_me'), path.startsWith('/my/observed')); %>
+      <% if (hasRole('admin') || hasRole('head')) { %>
+        <hr>
+        <% item('/admin/registry', 'list', t('nav_registry'), path.startsWith('/admin/registry')); %>
+        <% item('/admin/analytics', 'chart', t('nav_analytics'), path.startsWith('/admin/analytics')); %>
+        <% item('/admin/reports', 'doc', t('nav_reports'), path.startsWith('/admin/reports')); %>
+      <% } %>
+      <% if (hasRole('admin')) { item('/admin/users', 'gear', t('nav_admin'), /^\/admin\/(users|departments|periods|settings|templates|catalog|audit)/.test(path)); } %>
+      <hr>
+      <a href="/notifications" class="<%= path === '/notifications' ? 'on' : '' %>"><%- icon('bell') %><span><%= t('nav_notifications') %></span><% if (unread) { %><span class="badge"><%= unread %></span><% } %></a>
+    </nav>
+  <% } %>
+  <div class="side-foot">
+    <form method="post" action="/lang" class="langs">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <input type="hidden" name="back" value="<%= path %>">
+      <% for (const l of ['ru','kz','en']) { %><button name="lang" value="<%= l %>" class="<%= lang === l ? 'on' : '' %>" <%- lang === l ? 'aria-current="true"' : '' %>><%= l.toUpperCase() %></button><% } %>
+    </form>
+    <% if (user) { %>
+    <div class="me">
+      <a href="/profile"><span class="ava"><%= initials(user.fullName) %></span><span><%= user.fullName %></span></a>
+      <form method="post" action="/logout">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <button aria-label="<%= t('nav_logout') %>" title="<%= t('nav_logout') %>"><%- icon('exit') %></button>
+      </form>
+    </div>
+    <% } %>
+  </div>
+  </div>
+</header>
+<div class="page">
+<% if (authMode === 'demo' || signatureMode === 'demo') { %>
+  <div class="demo-banner"><%= t(authMode === 'demo' && signatureMode === 'demo' ? 'demo_mode_banner' : authMode === 'demo' ? 'demo_banner_auth' : 'demo_banner_sign') %></div>
+<% } %>
+<main class="container">

@@ -1,0 +1,46 @@
+<%- include('partials/head', { title: t('login_title') }) %>
+<% const ft = formText(lang); %>
+<div class="login">
+<section class="login-board">
+  <h1><%= t('login_lead') %></h1>
+  <p><%= t('login_sub') %></p>
+  <div class="login-scores" aria-hidden="true">
+    <% for (const [s, v] of [['S3', 3], ['S4', 2], ['S6', 3]]) { %>
+      <div><span><%= ft.sections[s].replace(/^\d+\.\s*/, '') %></span><span class="cells"><% for (const n of [0, 1, 2, 3]) { %><i class="<%= n === v ? 'on' : '' %>"><%= n %></i><% } %></span></div>
+    <% } %>
+  </div>
+</section>
+<section class="login-form">
+  <h2><%= t('login_title') %></h2>
+  <% if (error) { %><p class="alert error"><%= error %></p><% } %>
+  <% if (authMode === 'oidc') { %>
+    <a class="btn primary" href="/auth/oidc/login"><%= t('login_oidc') %></a>
+  <% } else { %>
+    <p class="muted"><%= t('demo_login_hint') %></p>
+    <% const rank = (u) => u.roles.includes('admin') ? 0 : u.roles.includes('head') ? 1 : 2; %>
+    <div class="demo-users">
+      <% for (const u of [...demoUsers].sort((a, b) => rank(a) - rank(b))) { %>
+        <form method="post" action="/auth/demo">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <input type="hidden" name="userId" value="<%= u._id %>">
+          <button class="user-card">
+            <span class="ava"><%= initials(u.fullName) %></span>
+            <span class="who"><strong><%= u.fullName %></strong>
+            <span class="muted small"><%= u.roles.filter((r) => r !== 'teacher' || u.roles.length === 1).map((r) => t('role_' + r)).join(', ') %></span></span>
+          </button>
+        </form>
+      <% } %>
+    </div>
+    <details class="first-login">
+      <summary><%= t('demo_first_login') %></summary>
+      <form method="post" action="/auth/demo" class="form-grid">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <label><%= t('email') %> <input type="email" name="email" required maxlength="254" placeholder="new.teacher@example.edu.kz"></label>
+        <label><%= t('full_name') %> <input name="fullName" maxlength="300"></label>
+        <button class="btn"><%= t('login') %></button>
+      </form>
+    </details>
+  <% } %>
+</section>
+</div>
+<%- include('partials/foot') %>

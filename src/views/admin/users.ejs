@@ -1,0 +1,27 @@
+<%- include('../partials/head', { title: t('users') }) %>
+<%- include('../partials/admin-tabs') %>
+<h1><%= t('users') %></h1>
+<div class="table-wrap">
+<table class="table compact">
+  <thead><tr><th><%= t('full_name') %></th><th><%= t('email') %></th><th><%= t('iin') %></th><th><%= t('department') %></th><th><%= t('roles') %></th><th><%= t('head_scope') %></th><th><%= t('active') %></th><th></th></tr></thead>
+  <tbody>
+  <% for (const u of users) { const fid = 'u-' + u._id; %>
+    <tr>
+      <td><%= u.fullName %><% if (!u.profileComplete) { %> <span class="st st-overdue">profile</span><% } %><br><span class="small muted"><%= u.position ?? '' %></span></td>
+      <td class="small"><%= u.email %></td>
+      <td class="small"><%= u.iinMasked ?? '—' %></td>
+      <td><select name="departmentId" form="<%= fid %>"><option value=""></option>
+        <% for (const d of departments) { %><option value="<%= d._id %>" <%= String(u.departmentId) === String(d._id) ? 'selected' : '' %>><%= d.type === 'department' ? '— ' : '' %><%= d.name[lang] %></option><% } %>
+      </select></td>
+      <td><% for (const r of roles) { %><label class="opt"><input type="checkbox" form="<%= fid %>" name="roles" value="<%= r %>" <%= u.roles.includes(r) ? 'checked' : '' %>> <%= t('role_' + r) %></label><% } %></td>
+      <td><select name="headOfDepartmentId" form="<%= fid %>"><option value=""></option>
+        <% for (const d of departments) { %><option value="<%= d._id %>" <%= String(u.headOfDepartmentId) === String(d._id) ? 'selected' : '' %>><%= d.type === 'department' ? '— ' : '' %><%= d.name[lang] %></option><% } %>
+      </select></td>
+      <td><input type="checkbox" form="<%= fid %>" name="active" <%= u.active ? 'checked' : '' %>></td>
+      <td class="pin"><form method="post" action="/admin/users/<%= u._id %>" id="<%= fid %>"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn small"><%= t('save') %></button></form></td>
+    </tr>
+  <% } %>
+  </tbody>
+</table>
+</div>
+<%- include('../partials/foot') %>

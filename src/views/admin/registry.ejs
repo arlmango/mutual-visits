@@ -1,0 +1,39 @@
+<%- include('../partials/head', { title: t('registry') }) %>
+<div class="page-head"><h1><%= t('registry') %></h1>
+<div class="actions toolbar">
+  <a class="btn" href="/admin/registry/export.xlsx?<%= qs %>"><%= t('export_xlsx') %></a>
+  <form method="get" action="/admin/registry/export.zip" class="inline">
+    <% for (const [k, v] of new URLSearchParams(qs)) { %><input type="hidden" name="<%= k %>" value="<%= v %>"><% } %>
+    <select name="zipLang"><% for (const l of ['ru', 'kz', 'en']) { %><option value="<%= l %>"><%= l.toUpperCase() %></option><% } %></select>
+    <button class="btn"><%= t('export_zip') %></button>
+  </form>
+  <span class="count num"><%= rows.length %></span>
+</div>
+</div>
+<form method="get" class="filters card">
+  <%- include('../partials/filters', { fullFilters: true }) %>
+  <button class="btn primary"><%= t('filter') %></button>
+  <a class="btn ghost" href="/admin/registry"><%= t('reset') %></a>
+</form>
+<% const dn = new Map(departments.map((d) => [String(d._id), d.name[lang]])); %>
+<div class="table-wrap">
+<table class="table compact">
+  <thead><tr><th><%= t('number') %></th><th><%= t('date') %></th><th><%= t('observer') %></th><th><%= t('observed') %></th><th><%= t('department') %></th><th><%= t('lesson_type') %></th><th><%= t('lang') %></th><th><%= t('status') %></th><th><%= t('conclusion') %></th></tr></thead>
+  <tbody>
+  <% if (!rows.length) { %><tr><td colspan="9" class="muted"><%= t('no_items') %></td></tr><% } %>
+  <% for (const s of rows) { %>
+    <tr>
+      <td><a href="/sheets/<%= s._id %>"><%= s.number %></a></td>
+      <td><%= fd(s.general && s.general.date) %></td>
+      <td><%= s.observerName %></td><td><%= s.observedName %></td>
+      <td><%= dn.get(String(s.departmentId)) ?? '' %></td>
+      <td><%= s.general && s.general.lessonType ? formText(lang).lessonTypes[s.general.lessonType] : '' %></td>
+      <td><%= s.lang.toUpperCase() %></td>
+      <td><span class="st st-<%= s.status %>"><%= t('st_' + s.status) %></span><% if (s.overdue) { %> <span class="st st-overdue"><%= t('overdue') %></span><% } %></td>
+      <td><%= s.conclusion || '' %></td>
+    </tr>
+  <% } %>
+  </tbody>
+</table>
+</div>
+<%- include('../partials/foot') %>

@@ -1,0 +1,5 @@
+<nav class="tabs">
+  <% for (const [href, key] of [['/admin/users','users'],['/admin/departments','departments'],['/admin/periods','periods'],['/admin/settings','settings'],['/admin/templates','templates'],['/admin/catalog','catalog'],['/admin/audit','audit_log']]) { %>
+    <a href="<%= href %>" class="<%= path.startsWith(href) ? 'on' : '' %>"><%= t(key) %></a>
+  <% } %>
+</nav>

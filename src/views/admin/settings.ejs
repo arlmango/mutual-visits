@@ -1,0 +1,13 @@
+<%- include('../partials/head', { title: t('settings') }) %>
+<%- include('../partials/admin-tabs') %>
+<h1><%= t('settings') %></h1>
+<form method="post" action="/admin/settings" class="form-grid card narrow">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <label><%= t('allowed_domains') %><input name="allowedDomains" value="<%= settings.allowedDomains.join(', ') %>" required></label>
+  <label><%= t('response_days') %><input type="number" min="1" max="60" name="responseDays" value="<%= settings.responseDays %>"></label>
+  <label><%= t('reminder_days') %><input type="number" min="0" max="30" name="reminderDaysBefore" value="<%= settings.reminderDaysBefore %>"></label>
+  <label><%= t('holidays') %><textarea name="holidays" rows="3"><%= (settings.holidays || []).join(', ') %></textarea></label>
+  <p class="small muted">AUTH_MODE=<%= authMode %> · SIGNATURE_MODE=<%= signatureMode %></p>
+  <button class="btn primary"><%= t('save') %></button>
+</form>
+<%- include('../partials/foot') %>

@@ -1,0 +1,22 @@
+<%- include('../partials/head', { title: t('periods') }) %>
+<%- include('../partials/admin-tabs') %>
+<h1><%= t('periods') %></h1>
+<% const d10 = (d) => d ? new Date(d).toISOString().slice(0, 10) : '';
+   const row = (p) => { const fid = 'p-' + (p ? p._id : 'new'); %>
+  <tr>
+    <td><input name="academicYear" form="<%= fid %>" value="<%= p ? p.academicYear : '' %>" pattern="\d{4}-\d{4}" placeholder="2026-2027" required size="10"></td>
+    <td><select name="semester" form="<%= fid %>"><% for (const s of [1, 2]) { %><option <%= p && p.semester === s ? 'selected' : '' %>><%= s %></option><% } %></select></td>
+    <td><input type="date" name="startDate" form="<%= fid %>" value="<%= p ? d10(p.startDate) : '' %>" required></td>
+    <td><input type="date" name="endDate" form="<%= fid %>" value="<%= p ? d10(p.endDate) : '' %>" required></td>
+    <td><input type="number" min="0" max="100" name="normConduct" form="<%= fid %>" value="<%= p ? p.norm.conduct : 2 %>"></td>
+    <td><input type="number" min="0" max="100" name="normReceive" form="<%= fid %>" value="<%= p ? p.norm.receive : 1 %>"></td>
+    <td><form method="post" action="/admin/periods" id="<%= fid %>"><input type="hidden" name="_csrf" value="<%= csrf %>"><% if (p) { %><input type="hidden" name="id" value="<%= p._id %>"><% } %><button class="btn small"><%= p ? t('save') : t('add') %></button></form></td>
+  </tr>
+<% } %>
+<div class="table-wrap">
+<table class="table compact">
+  <thead><tr><th><%= t('academic_year') %></th><th><%= t('semester') %></th><th><%= t('start') %></th><th><%= t('end') %></th><th><%= t('norm_conduct') %></th><th><%= t('norm_receive') %></th><th></th></tr></thead>
+  <tbody><% for (const p of periods) row(p); row(null); %></tbody>
+</table>
+</div>
+<%- include('../partials/foot') %>

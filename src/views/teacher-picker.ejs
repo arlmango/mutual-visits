@@ -1,0 +1,29 @@
+<%- include('partials/head', { title: t('choose_teacher') }) %>
+<h1><%= t('choose_teacher') %></h1>
+<form method="get" class="filters">
+  <input type="search" aria-label="<%= t('search_name') %>" name="q" value="<%= q %>" placeholder="<%= t('search_name') %>" maxlength="100">
+  <select name="departmentId" aria-label="<%= t('school_dept') %>">
+    <option value=""><%= t('school_dept') %>: <%= t('all') %></option>
+    <% for (const d of departments) { %><option value="<%= d._id %>" <%= departmentId === String(d._id) ? 'selected' : '' %>><%= d.type === 'department' ? '— ' : '' %><%= d.name[lang] %></option><% } %>
+  </select>
+  <button class="btn"><%= t('filter') %></button>
+  <a class="btn ghost" href="/sheets/new"><%= t('reset') %></a>
+</form>
+<% const dn = new Map(departments.map((d) => [String(d._id), d.name[lang]])); %>
+<div class="cards">
+  <% if (!teachers.length) { %><p class="muted"><%= t('no_items') %></p><% } %>
+  <% for (const tch of teachers) { %>
+    <form method="post" action="/sheets" class="card teacher">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <input type="hidden" name="observedId" value="<%= tch._id %>">
+      <span class="person"><span class="ava"><%= initials(tch.fullName) %></span><span><b><%= tch.fullName %></b><small class="muted"><%= tch.position ?? '' %></small></span></span>
+      <span class="muted small"><%= dn.get(String(tch.departmentId)) ?? '' %></span>
+      <span class="visits small"><%= t('visits_this_semester') %>: <b><%= tch.visits %></b><% if (period) { %> <small class="muted">(<%= period.academicYear %>/<%= period.semester %>)</small><% } %></span>
+      <div class="pick"><label class="inline-label small"><%= t('template_lang') %>
+        <select name="lang"><% for (const l of ['ru','kz','en']) { %><option value="<%= l %>" <%= lang === l ? 'selected' : '' %>><%= l.toUpperCase() %></option><% } %></select>
+      </label>
+      <button class="btn primary"><%= t('choose') %></button></div>
+    </form>
+  <% } %>
+</div>
+<%- include('partials/foot') %>

@@ -1,0 +1,38 @@
+<%- include('partials/head', { title: t(mode === 'visited' ? 'nav_visited' : 'nav_visited_me') }) %>
+<% const canCreate = mode === 'visited' && user.profileComplete && hasRole('teacher'); %>
+<div class="page-head">
+  <h1><%= t(mode === 'visited' ? 'nav_visited' : 'nav_visited_me') %></h1>
+  <% if (canCreate) { %><a class="btn primary narrow-only" href="/sheets/new"><%- icon('plus') %><%= t('nav_new') %></a><% } %>
+</div>
+<% if (!user.profileComplete) { %><p class="alert warn"><a href="/profile"><%= t('profile_incomplete') %></a></p><% } %>
+<% if (items.length) { %>
+<ul class="tally">
+  <% for (const st of ['draft', 'returned', 'withdrawn', 'pending', 'confirmed']) { const n = items.filter((s) => s.status === st).length; if (n) { %>
+    <li><b><%= n %></b><span class="st st-<%= st %>"><%= t('st_' + st) %></span></li>
+  <% } } %>
+</ul>
+<div class="table-wrap">
+<table class="table stack">
+  <thead><tr>
+    <th><%= t(mode === 'visited' ? 'observed' : 'observer') %></th><th><%= t('number') %></th><th><%= t('date') %></th>
+    <th><%= t('status') %></th><th><%= t('due') %></th><th><%= t('lang') %></th><th></th>
+  </tr></thead>
+  <tbody>
+  <% for (const s of items) { const who = mode === 'visited' ? s.observedName : s.observerName; %>
+    <tr class="<%= mode === 'observed' && s.status === 'pending' ? 'hl' : '' %>">
+      <td class="lead"><span class="person"><span class="ava"><%= initials(who) %></span><span><b><%= who %></b><% if (s.general && s.general.discipline) { %><small class="muted"><%= s.general.discipline %></small><% } %></span></span></td>
+      <td data-label="<%= t('number') %>"><a href="/sheets/<%= s._id %>" class="num"><%= s.number %></a></td>
+      <td data-label="<%= t('date') %>" class="num"><%= fd(s.general && s.general.date) || '—' %></td>
+      <td data-label="<%= t('status') %>"><span class="st st-<%= s.status %>"><%= t('st_' + s.status) %></span><% if (s.overdue) { %> <span class="st st-overdue"><%= t('overdue') %></span><% } %></td>
+      <td data-label="<%= t('due') %>" class="num <%= s.status === 'pending' ? '' : 'nil' %>"><%= s.status === 'pending' ? fd(s.dueAt) : '' %></td>
+      <td data-label="<%= t('lang') %>"><%= s.lang.toUpperCase() %></td>
+      <td class="end"><a class="btn small" href="/sheets/<%= s._id %>"><%= t('open') %></a></td>
+    </tr>
+  <% } %>
+  </tbody>
+</table>
+</div>
+<% } else { %>
+<div class="empty"><p><%= t(mode === 'visited' ? 'empty_visited' : 'empty_observed') %></p><% if (canCreate) { %><a class="btn primary" href="/sheets/new"><%- icon('plus') %><%= t('nav_new') %></a><% } %></div>
+<% } %>
+<%- include('partials/foot') %>

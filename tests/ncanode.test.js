@@ -1,0 +1,133 @@
+// Режим ЭЦП (SIGNATURE_MODE=ncanode) целиком через HTTP: sign-data → CMS из
+// «NCALayer» (OpenSSL, тестовые ключи с ИИН) → проверка в имитаторе NCANode →
+// один CMS-контейнер с двумя подписями → повторная проверка по QR.
+// Пропускается без MongoDB или без OpenSSL ≥ 3.4.
+import './helpers/env.js';
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { ObjectId } from 'mongodb';
+import { mongoAvailable, setupDb, newApp, loginAs } from './helpers/fixture.js';
+import { fullContent } from './helpers/content.js';
+import { createPki, opensslAvailable } from './helpers/testpki.js';
+import { createMockNcanode } from '../scripts/mock-ncanode.js';
+import { disconnect } from '../src/db/client.js';
+import { config } from '../src/config.js';
+import { iinCrypto } from '../src/services/iinCrypto.js';
+import { inspect } from '../src/services/signature/cms.js';
+import { publicVerification } from '../src/services/approval.js';
+
+const available = await mongoAvailable();
+const skip = !available ? 'MongoDB недоступна (MONGODB_URI)' : !opensslAvailable() ? 'нужен OpenSSL ≥ 3.4' : false;
+
+let fx;
+let app;
+let pki;
+let mock;
+let keys;
+const clients = {};
+
+before(async () => {
+  if (skip) return;
+  fx = await setupDb();
+  pki = createPki();
+  const ca = pki.ca('Test NCA RK');
+  const bad = pki.ca('UNTRUSTED CA');
+  const iin = (u) => iinCrypto.decrypt(u.iinEnc);
+  keys = {
+    observer: pki.cert({ issuer: ca, iin: iin(fx.observer), cn: fx.observer.fullName }),
+    observed: pki.cert({ issuer: ca, iin: iin(fx.observed), cn: fx.observed.fullName }),
+    stranger: pki.cert({ issuer: ca, iin: iin(fx.stranger), cn: fx.stranger.fullName }),
+    observerAuth: pki.cert({ issuer: ca, iin: iin(fx.observer), cn: fx.observer.fullName, auth: true }),
+    observerExpired: pki.cert({ issuer: ca, iin: iin(fx.observer), cn: fx.observer.fullName, notBefore: '20200101000000Z', notAfter: '20210101000000Z' }),
+    observerRevoked: pki.cert({ issuer: ca, iin: iin(fx.observer), cn: fx.observer.fullName }),
+    observerUntrusted: pki.cert({ issuer: bad, iin: iin(fx.observer), cn: fx.observer.fullName }),
+  };
+  mock = createMockNcanode({ revoked: [keys.observerRevoked.serial] });
+  await new Promise((r) => mock.listen(0, '127.0.0.1', r));
+  config.signatureMode = 'ncanode';
+  config.ncanodeUrl = `http://127.0.0.1:${mock.address().port}`;
+  app = newApp();
+  for (const k of ['observer', 'observed']) clients[k] = await loginAs(app, fx[k]);
+});
+
+after(async () => {
+  if (skip) return;
+  mock.close();
+  pki.cleanup();
+  await disconnect();
+});
+
+const form = (c, url, body = {}) => c.agent.post(url).type('form').send({ _csrf: c.csrf, ...body });
+const putJson = (c, url, body) => c.agent.put(url).set('X-CSRF-Token', c.csrf).set('Accept', 'application/json').send(body);
+const signError = (res) => new URL(res.headers.location, 'http://x').searchParams.get('error');
+
+async function signData(c, id) {
+  const res = await c.agent.get(`/api/sheets/${id}/sign-data`).set('Accept', 'application/json').expect(200);
+  return { pdf: Buffer.from(res.body.data, 'base64'), body: res.body };
+}
+
+test('ЭЦП: отклонение неподходящих подписей, затем подпись, согласование и проверка контейнера', { skip }, async () => {
+  const created = await form(clients.observer, '/sheets', { observedId: String(fx.observed._id), lang: 'ru' }).expect(302);
+  const id = created.headers.location.split('/').pop();
+  const oid = new ObjectId(id);
+  await putJson(clients.observer, `/api/sheets/${id}`, fullContent()).expect(200);
+
+  const { pdf, body } = await signData(clients.observer, id);
+  assert.equal(body.iin, iinCrypto.decrypt(fx.observer.iinEnc), 'ИИН для фильтра ключей NCALayer');
+  assert.ok(pdf.subarray(0, 5).equals(Buffer.from('%PDF-')));
+
+  const attempt = async (cms) => signError(await form(clients.observer, `/sheets/${id}/sign`, { cms }).expect(302));
+  assert.equal(await attempt(pki.sign(pdf, keys.stranger)), 'sigerr_iin_mismatch');
+  assert.equal(await attempt(pki.sign(pdf, keys.observerAuth)), 'sigerr_key_usage');
+  assert.equal(await attempt(pki.sign(pdf, keys.observerExpired)), 'sigerr_expired');
+  assert.equal(await attempt(pki.sign(pdf, keys.observerRevoked)), 'sigerr_revoked');
+  assert.equal(await attempt(pki.sign(pdf, keys.observerUntrusted)), 'sigerr_chain');
+  assert.equal(await attempt(pki.sign(Buffer.from('другой документ'), keys.observer)), 'sigerr_doc_mismatch');
+  assert.equal(await attempt('не base64!'), 'sigerr_invalid');
+  assert.equal(await attempt(Buffer.from('not a cms').toString('base64')), 'sigerr_invalid');
+
+  const saved = config.ncanodeUrl;
+  config.ncanodeUrl = 'http://127.0.0.1:1';
+  assert.equal(await attempt(pki.sign(pdf, keys.observer)), 'sigerr_unavailable');
+  config.ncanodeUrl = saved;
+
+  assert.equal((await fx.db.collection('sheets').findOne({ _id: oid })).status, 'draft');
+  const rejected = await fx.db.collection('auditLog').countDocuments({ action: 'sheet_sign_rejected', objectId: oid });
+  assert.ok(rejected >= 8, 'каждый отказ в журнале аудита');
+
+  // Корректная подпись наблюдателя
+  const ok = await form(clients.observer, `/sheets/${id}/sign`, { cms: pki.sign(pdf, keys.observer) }).expect(302);
+  assert.equal(ok.headers.location, `/sheets/${id}`);
+  const pending = await fx.db.collection('sheets').findOne({ _id: oid });
+  assert.equal(pending.status, 'pending');
+  const sig = await fx.db.collection('signatures').findOne({ sheetId: oid, role: 'observer', status: 'valid' });
+  assert.equal(sig.mode, 'ncanode');
+  assert.equal(sig.legal, true);
+  assert.equal(sig.certSerial, keys.observer.serial);
+  assert.ok(sig.tspTime && sig.cmsFileId);
+
+  // Посещённый подписывает тот же PDF; подпись наблюдателя ему не подходит
+  const second = await signData(clients.observed, id);
+  assert.equal(second.body.sha256, pending.originalSha256);
+  const confirmAttempt = async (cms) => form(clients.observed, `/sheets/${id}/confirm`, { cms, comment: 'Согласен' }).expect(302);
+  assert.equal(signError(await confirmAttempt(pki.sign(second.pdf, keys.observer))), 'sigerr_iin_mismatch');
+  await confirmAttempt(pki.sign(second.pdf, keys.observed));
+  const confirmed = await fx.db.collection('sheets').findOne({ _id: oid });
+  assert.equal(confirmed.status, 'confirmed');
+
+  // Один контейнер CMS с двумя подписями над тем же PDF
+  const container = await clients.observer.agent.get(`/sheets/${id}/signature`).buffer(true).parse((res, cb) => {
+    const chunks = [];
+    res.on('data', (c) => chunks.push(c));
+    res.on('end', () => cb(null, Buffer.concat(chunks)));
+  }).expect(200).expect('content-type', /pkcs7-signature/);
+  assert.deepEqual(inspect(container.body), { signers: 2, detached: true, certificates: 3 });
+
+  // Проверка по QR: контейнер повторно проверяется в NCANode
+  const v = await publicVerification(confirmed.verifyToken);
+  assert.equal(v.integrity, true);
+  assert.equal(v.containerOk, true);
+  config.ncanodeUrl = 'http://127.0.0.1:1';
+  assert.equal((await publicVerification(confirmed.verifyToken)).containerOk, null, 'NCANode недоступен — результат неизвестен');
+  config.ncanodeUrl = saved;
+});

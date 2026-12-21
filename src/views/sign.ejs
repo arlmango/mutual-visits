@@ -1,0 +1,56 @@
+<%- include('partials/head', { title: t('sign_title') }) %>
+<h1><%= t('sign_title') %>: <%= sheet.number %></h1>
+<% const fieldLabel = (f) => {
+  const [a, b] = f.split('.');
+  if (a === 'scores') return b;
+  if (a === 'general') return ({ time: tr.fields.time, enrolled: tr.fields.enrolled, present: tr.fields.present })[b] || tr.fields[b] || b;
+  if (a === 'purpose') return b === 'text' ? tr.fields.purpose : b === 'visitType' ? tr.fields.visitType : tr.fields.other;
+  if (a === 'engagement') return b === 'level' ? tr.sections.S5_1 : tr.fields.other;
+  if (a === 'strengths') return tr.sections.S7;
+  if (a === 'recommendations') return tr.sections.S8;
+  if (a === 'conclusion') return tr.sections.S9;
+  return f;
+}; %>
+<% if (signError) { %><p class="alert error"><%= t(signError) %></p><% } %>
+
+<% if (errors.length) { %>
+  <section class="card">
+    <p class="alert error"><%= t('check_errors') %></p>
+    <ul class="errors">
+      <% for (const e of errors) { %><li><b><%= fieldLabel(e.field) %></b>: <%= t('ve_' + e.code) %></li><% } %>
+    </ul>
+    <a class="btn" href="/sheets/<%= sheet._id %>"><%= t('back') %></a>
+  </section>
+<% } else { %>
+  <section class="card">
+    <p><%= mode === 'confirm' ? t('sign_confirm') : t('sign_observer') %></p>
+    <p><a href="/sheets/<%= sheet._id %>/<%= mode === 'confirm' ? 'original.pdf' : 'preview.pdf' %>" target="_blank"><%= t('pdf_preview') %> (<%= sheet.lang.toUpperCase() %>)</a></p>
+    <form method="post" action="/sheets/<%= sheet._id %>/<%= mode === 'confirm' ? 'confirm' : 'sign' %>" id="sign-form" class="form-grid">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <% if (mode === 'confirm') { %>
+        <label><%= t('comment_optional') %><textarea name="comment" maxlength="2000" rows="3"></textarea></label>
+      <% } %>
+      <% if (signatureMode === 'demo') { %>
+        <p class="alert warn"><%= t('demo_sign_note') %></p>
+        <fieldset>
+          <legend><%= t('demo_key') %></legend>
+          <% const labels = { own: 'demo_key_own', other_iin: 'demo_key_other', revoked: 'demo_key_revoked', expired: 'demo_key_expired' }; %>
+          <% for (const k of demoKeys) { %><label class="opt block"><input type="radio" name="demoKey" value="<%= k %>" <%= k === 'own' ? 'checked' : '' %>> <%= t(labels[k]) %></label><% } %>
+        </fieldset>
+        <button class="btn primary"><%= mode === 'confirm' ? t('sign_confirm') : t('sign_observer') %></button>
+      <% } else { %>
+        <p class="alert"><%= t('ncalayer_note') %></p>
+        <input type="hidden" name="cms" id="cms-field">
+        <p class="small muted"><%= t('ncl_install') %> <a href="https://ncl.pki.gov.kz/" target="_blank" rel="noopener noreferrer">ncl.pki.gov.kz</a></p>
+        <button type="button" class="btn primary" id="ncalayer-btn" data-sign-data="/api/sheets/<%= sheet._id %>/sign-data"
+          data-t-preparing="<%= t('ncl_preparing') %>" data-t-wait-key="<%= t('ncl_wait_key') %>" data-t-sending="<%= t('ncl_sending') %>"
+          data-t-not-running="<%= t('ncl_not_running') %>" data-t-closed="<%= t('ncl_closed') %>"
+          data-t-cancelled="<%= t('ncl_cancelled') %>" data-t-error="<%= t('ncl_error') %>"><%= t('ncalayer_sign') %></button>
+        <p class="small ncl-status" id="ncalayer-status" role="status" aria-live="polite"></p>
+        <script src="/static/ncalayer.js"></script>
+      <% } %>
+    </form>
+  </section>
+<% } %>
+<section class="card"><%- include('partials/sheet-content') %></section>
+<%- include('partials/foot') %>
