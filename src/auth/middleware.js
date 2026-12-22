@@ -12,7 +12,8 @@ export async function loadUser(req, res, next) {
   if (uid && ObjectId.isValid(uid)) {
     const user = await getDb().collection('users').findOne({ _id: new ObjectId(String(uid)) });
     if (user?.active) req.user = user;
-    else await new Promise((r) => req.session.destroy(r));
+    // regenerate, а не destroy: следующим обработчикам нужна живая (пустая) сессия
+    else await new Promise((resolve, reject) => req.session.regenerate((e) => (e ? reject(e) : resolve())));
   }
   const lang = req.user?.uiLang ?? req.session?.lang ?? 'ru';
   res.locals.lang = LANGS.includes(lang) ? lang : 'ru';
@@ -22,19 +23,22 @@ export async function loadUser(req, res, next) {
   res.locals.signatureMode = config.signatureMode;
   res.locals.path = req.path;
   res.locals.hasRole = (r) => !!req.user?.roles?.includes(r);
+  // личные страницы не должны оставаться в кэше общего компьютера после выхода
+  if (req.user) res.set('Cache-Control', 'no-store');
   res.locals.unread = req.user ? await unreadCount(req.user._id) : 0;
   next();
 }
 
 /** Синхронизирующий CSRF-токен в сессии: поле _csrf формы или заголовок X-CSRF-Token. */
 export function csrf(req, res, next) {
+  req.body ??= {};
   if (req.session && !req.session.csrf) req.session.csrf = crypto.randomBytes(24).toString('base64url');
   res.locals.csrf = req.session?.csrf ?? '';
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
-  const sent = String(req.body?._csrf ?? req.get('x-csrf-token') ?? '');
-  const expected = String(req.session?.csrf ?? '');
-  const ok = sent.length === expected.length && expected.length > 0
-    && crypto.timingSafeEqual(Buffer.from(sent), Buffer.from(expected));
+  const sent = Buffer.from(String(req.body._csrf ?? req.get('x-csrf-token') ?? ''));
+  const expected = Buffer.from(String(req.session?.csrf ?? ''));
+  // сравниваются длины в байтах: иначе не-ASCII токен роняет timingSafeEqual с 500
+  const ok = expected.length > 0 && sent.length === expected.length && crypto.timingSafeEqual(sent, expected);
   if (!ok) return next(new AppError(403, 'err_forbidden', 'csrf'));
   next();
 }

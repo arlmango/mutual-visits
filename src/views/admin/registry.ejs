@@ -10,11 +10,14 @@
   <span class="count num"><%= rows.length %></span>
 </div>
 </div>
-<form method="get" class="filters card">
+<details class="card filter-box" <%= Object.keys(f).some((k) => f[k] != null && f[k] !== '') ? 'open' : '' %>>
+<summary><%= t('filters') %></summary>
+<form method="get" class="filters">
   <%- include('../partials/filters', { fullFilters: true }) %>
   <button class="btn primary"><%= t('filter') %></button>
   <a class="btn ghost" href="/admin/registry"><%= t('reset') %></a>
 </form>
+</details>
 <% const dn = new Map(departments.map((d) => [String(d._id), d.name[lang]])); %>
 <div class="table-wrap">
 <table class="table compact">

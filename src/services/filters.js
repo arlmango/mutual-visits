@@ -13,7 +13,7 @@ const oid = (v) => (typeof v === 'string' && /^[a-f0-9]{24}$/i.test(v) ? new Obj
 /** Нормализованные параметры фильтра из query-строки. */
 export function parseFilter(q = {}) {
   return {
-    academicYear: /^\d{4}-\d{4}$/.test(q.academicYear ?? '') ? q.academicYear : '',
+    academicYear: typeof q.academicYear === 'string' && /^\d{4}-\d{4}$/.test(q.academicYear) ? q.academicYear : '',
     semester: ['1', '2'].includes(String(q.semester ?? '')) ? Number(q.semester) : null,
     periodId: oid(q.periodId),
     dateFrom: parseDate(q.dateFrom ?? ''),

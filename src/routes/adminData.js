@@ -97,7 +97,7 @@ r.get('/admin/audit', requireRole('admin'), async (req, res) => {
   const q = {};
   const action = String(req.query.action ?? '');
   if (/^[a-z_]{1,40}$/.test(action)) q.action = action;
-  const page = Math.max(0, Number.parseInt(req.query.page ?? '0', 10) || 0);
+  const page = Math.min(100000, Math.max(0, Number.parseInt(req.query.page ?? '0', 10) || 0));
   const items = await getDb().collection('auditLog').find(q).sort({ at: -1 }).skip(page * 100).limit(100).toArray();
   res.render('admin/audit', { items, action, page });
 });

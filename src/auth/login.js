@@ -12,7 +12,16 @@ export async function loginWithClaims(req, { sub, email, name }) {
     throw new AppError(403, 'err_domain');
   }
   const users = getDb().collection('users');
-  let user = await users.findOne({ $or: [{ oidcSub: sub }, { email: normEmail }] });
+  // Сначала по sub. По email привязывается только ещё не связанный (или демо) профиль:
+  // иначе другая учётная запись IdP с тем же адресом получила бы чужие листы и роли.
+  let user = await users.findOne({ oidcSub: sub });
+  if (!user) {
+    user = await users.findOne({ email: normEmail });
+    if (user?.oidcSub && !user.oidcSub.startsWith('demo|')) {
+      await audit(req, 'login_denied', { objectType: 'user', objectId: user._id, details: { reason: 'sub_mismatch' } });
+      throw new AppError(403, 'err_account_link');
+    }
+  }
   if (user && !user.active) {
     await audit(req, 'login_denied', { objectType: 'user', objectId: user._id, details: { reason: 'inactive' } });
     throw new AppError(403, 'err_inactive');

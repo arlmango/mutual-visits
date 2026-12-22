@@ -67,7 +67,8 @@ export async function analyticsXlsx(a, lang, tr) {
 
 /** ZIP подтверждённых листов по фильтру реестра на выбранном языке. */
 export async function zipSheets(f, user, lang, outStream) {
-  const rows = (await registryRows(f, user, 500)).filter((s) => s.status === 'confirmed');
+  // статус задаётся в запросе, а не фильтром после лимита — иначе старые подтверждённые листы выпадают
+  const rows = !f.status || f.status === 'confirmed' ? await registryRows({ ...f, status: 'confirmed' }, user, 500) : [];
   const zip = new ZipArchive({ zlib: { level: 6 } });
   zip.pipe(outStream);
   for (const s of rows) zip.append(await renderForLang(s, lang), { name: `${s.number}-${lang}.pdf` });

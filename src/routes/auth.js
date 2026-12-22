@@ -11,10 +11,17 @@ import { toId } from '../services/sheets.js';
 
 const r = Router();
 let oidcConfig;
+/** Только путь внутри сайта: «//host», «/\host» и управляющие символы браузер трактует как чужой адрес. */
+export function safeBack(v) {
+  const s = String(v ?? '');
+  return /^\/(?![/\\])[^\\\u0000-\u001f]*$/.test(s) ? s : '/';
+}
+
 function getOidcConfig() {
   const o = config.oidc;
   if (!o.issuer || !o.clientId || !o.redirectUri) throw new Error('OIDC не настроен (OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_REDIRECT_URI)');
-  oidcConfig ??= oidc.discovery(new URL(o.issuer), o.clientId, o.clientSecret);
+  // неудачное обнаружение не кэшируется — иначе вход не заработает до перезапуска
+  oidcConfig ??= oidc.discovery(new URL(o.issuer), o.clientId, o.clientSecret).catch((e) => { oidcConfig = undefined; throw e; });
   return oidcConfig;
 }
 
@@ -23,7 +30,7 @@ r.get('/login', async (req, res) => {
   const demoUsers = config.authMode === 'demo'
     ? await getDb().collection('users').find({ active: true }, { projection: { fullName: 1, email: 1, roles: 1, position: 1 } }).sort({ fullName: 1 }).toArray()
     : [];
-  res.render('login', { demoUsers, error: req.query.error ? res.locals.t(String(req.query.error).replace(/[^a-z_]/g, '')) : null });
+  res.render('login', { demoUsers, error: /^err_[a-z_]+$/.test(req.query.error) ? res.locals.t(String(req.query.error)) : null });
 });
 
 r.post('/auth/demo', async (req, res) => {
@@ -72,9 +79,15 @@ r.get('/auth/oidc/callback', async (req, res) => {
   const saved = req.session.oidc ?? {};
   delete req.session.oidc;
   const current = new URL(req.originalUrl, config.oidc.redirectUri);
-  const tokens = await oidc.authorizationCodeGrant(cfg, current, {
-    pkceCodeVerifier: saved.codeVerifier, expectedState: saved.state, expectedNonce: saved.nonce, idTokenExpected: true,
-  });
+  let tokens;
+  try {
+    tokens = await oidc.authorizationCodeGrant(cfg, current, {
+      pkceCodeVerifier: saved.codeVerifier, expectedState: saved.state, expectedNonce: saved.nonce, idTokenExpected: true,
+    });
+  } catch (e) {
+    console.error('[oidc]', e.message); // устаревшая или повторно открытая ссылка возврата
+    return res.redirect('/login?error=err_login_failed');
+  }
   const c = tokens.claims();
   if (c.email_verified === false) return res.redirect('/login?error=err_domain');
   const name = c.name ?? [c.family_name, c.given_name].filter(Boolean).join(' ');
@@ -108,8 +121,7 @@ r.post('/lang', async (req, res) => {
   const lang = LANGS.includes(req.body.lang) ? req.body.lang : 'ru';
   req.session.lang = lang;
   if (req.user) await getDb().collection('users').updateOne({ _id: req.user._id }, { $set: { uiLang: lang } });
-  const back = String(req.body.back ?? '/');
-  res.redirect(back.startsWith('/') && !back.startsWith('//') ? back : '/');
+  res.redirect(safeBack(req.body.back));
 });
 
 export default r;

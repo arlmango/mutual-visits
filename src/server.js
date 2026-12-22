@@ -23,7 +23,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   await bootstrap();
   const app = createApp();
   startScheduler();
-  app.listen(config.port, () => {
+  app.listen(config.port, config.host, () => {
     console.log(`Сервер: ${config.baseUrl}  (AUTH_MODE=${config.authMode}, SIGNATURE_MODE=${config.signatureMode}, DB=${config.mongoDb})`);
   });
 }

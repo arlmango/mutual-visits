@@ -1,11 +1,14 @@
 <%- include('../partials/head', { title: t('analytics') }) %>
 <h1><%= t('analytics') %></h1>
-<form method="get" class="filters card">
+<details class="card filter-box" <%= Object.keys(f).some((k) => f[k] != null && f[k] !== '') ? 'open' : '' %>>
+<summary><%= t('filters') %></summary>
+<form method="get" class="filters">
   <%- include('../partials/filters', { fullFilters: false }) %>
   <button class="btn primary"><%= t('filter') %></button>
   <a class="btn ghost" href="/admin/analytics"><%= t('reset') %></a>
   <a class="btn" href="/admin/analytics/export.xlsx?<%= qs %>"><%= t('download_xlsx') %></a>
 </form>
+</details>
 <% const L = (o) => (o && (o[lang] || o.ru)) || '—';
    const chart = (id, title, cfg) => { %>
   <section class="card chart-card">

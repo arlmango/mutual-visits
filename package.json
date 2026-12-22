@@ -39,5 +39,12 @@
   },
   "devDependencies": {
     "supertest": "^7.3.2"
+  },
+  "overrides": {
+    "unzipper": "^0.12.5",
+    "uuid": "^11.1.1",
+    "readdir-glob@^3.0.0": {
+      "minimatch": "^11.0.21"
+    }
   }
 }

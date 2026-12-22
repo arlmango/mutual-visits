@@ -7,7 +7,10 @@
     f.addEventListener('submit', (e) => { if (!window.confirm(f.dataset.confirm)) e.preventDefault(); });
   });
   document.querySelectorAll('select[data-autosubmit]').forEach((s) => {
-    s.addEventListener('change', () => s.form.submit());
+    s.addEventListener('change', async () => {
+      await window.saveDraftNow?.(); // смена языка перезагружает страницу
+      s.form.submit();
+    });
   });
 
   // Меню на узких экранах
@@ -61,11 +64,17 @@
     else o[last] = value;
   }
 
-  async function save() {
-    if (!dirty) return saving;
+  // Запросы идут строго по очереди: иначе ранний ответ мог перезаписать более свежие данные.
+  function save() {
+    if (dirty) saving = Promise.resolve(saving).then(send);
+    return saving;
+  }
+  async function send() {
+    if (!dirty) return undefined;
     dirty = false;
     statusEl.textContent = form.dataset.msgPending;
-    saving = fetch(`/api/sheets/${id}`, {
+    return fetch(`/api/sheets/${id}`, {
+      keepalive: true, // дозаписать при закрытии вкладки
       method: 'PUT',
       headers: { 'content-type': 'application/json', 'x-csrf-token': csrf, accept: 'application/json' },
       body: JSON.stringify(serialize()),
@@ -79,7 +88,6 @@
       statusEl.textContent = `${form.dataset.msgErr}: ${e.message}`;
       statusEl.classList.add('err');
     });
-    return saving;
   }
 
   // Оглавление: раздел отмечается, когда в нём заполнено всё обязательное.
@@ -98,6 +106,7 @@
     });
   }
   updateToc();
+  window.saveDraftNow = save;
 
   form.addEventListener('input', () => { dirty = true; updateToc(); });
   form.addEventListener('change', () => { dirty = true; updateToc(); });
@@ -114,6 +123,6 @@
     e.preventDefault();
     dirty = true;
     await save();
-    window.location.href = a.href;
+    if (!dirty) window.location.href = a.href; // не сохранилось — не подписывать старую версию
   }));
 }());

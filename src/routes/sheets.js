@@ -109,7 +109,7 @@ r.get('/sheets/:id/sign', async (req, res) => {
   const mode = role === 'observed' && sheet.status === STATUS.PENDING ? 'confirm' : 'observer';
   if (mode === 'observer' && !(role === 'observer' && EDITABLE_STATUSES.includes(sheet.status))) throw new AppError(409, 'err_invalid_status');
   const errors = mode === 'observer' ? await approval.signingErrors(sheet) : [];
-  res.render('sign', { ...(await viewData(req, sheet)), mode, errors, demoKeys: DEMO_KEYS, signError: req.query.error ?? null });
+  res.render('sign', { ...(await viewData(req, sheet)), mode, errors, demoKeys: DEMO_KEYS, signError: /^(sigerr|err)_[a-z_]+$/.test(req.query.error) ? String(req.query.error) : null });
 });
 
 function signErrorRedirect(res, id, e) {

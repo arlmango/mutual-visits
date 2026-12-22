@@ -98,6 +98,11 @@ export async function signAsObserver(req, sheetIdRaw, input = {}) {
   const settings = await getSettings();
   const now = new Date();
   const contentSha256 = sha256(Buffer.from(JSON.stringify(pickContent(sheet))));
+  // файл подписи сохраняется до смены статуса: при сбое лист остаётся черновиком
+  let cmsFileId = null;
+  if (v.cms) {
+    ({ fileId: cmsFileId } = await putFile(v.cms, `${sheet.number}-observer.cms`, { sheetId: sheet._id, kind: 'cms_observer', revision: prep.revision }));
+  }
   const updated = await db.collection('sheets').findOneAndUpdate(
     { _id: sheet._id, observerId: req.user._id, status: { $in: EDITABLE_STATUSES }, revision: prep.revision },
     {
@@ -110,10 +115,6 @@ export async function signAsObserver(req, sheetIdRaw, input = {}) {
     { returnDocument: 'after' },
   );
   if (!updated) throw new AppError(409, 'err_stale');
-  let cmsFileId = null;
-  if (v.cms) {
-    ({ fileId: cmsFileId } = await putFile(v.cms, `${sheet.number}-observer.cms`, { sheetId: sheet._id, kind: 'cms_observer', revision: prep.revision }));
-  }
   await db.collection('storage.files').updateOne({ _id: prep.fileId }, { $set: { 'metadata.kind': 'original' } });
   await db.collection('signatures').insertOne(signatureDoc(req, sheet, 'observer', prep.revision, prep.sha256, v, { cmsFileId, demoSigner: v.signer ?? null }));
   await addHistory(sheet._id, sheet.status, STATUS.PENDING, req.user._id);
@@ -178,14 +179,11 @@ export async function confirm(req, sheetIdRaw, input = {}) {
   const v = await verifySignature(req, 'observed', buffer, docSha, input, sheet);
   const db = getDb();
   const now = new Date();
-  const updated = await db.collection('sheets').findOneAndUpdate(
-    { _id: sheet._id, observedId: req.user._id, status: STATUS.PENDING, revision: sheet.revision },
-    { $set: { status: STATUS.CONFIRMED, confirmedAt: now, observedComment: comment, overdue: false, updatedAt: now } },
-    { returnDocument: 'after' },
-  );
-  if (!updated) throw new AppError(409, 'err_stale');
-  const commentSha256 = comment ? sha256(Buffer.from(comment)) : null;
+  // Всё, что может не получиться, делается до смены статуса: подтверждённый лист
+  // не должен остаться без подписи посещённого и без контейнера.
   const observerSig = await db.collection('signatures').findOne({ sheetId: sheet._id, role: 'observer', status: 'valid' });
+  // подпись наблюдателя сделана в другом режиме (сменили SIGNATURE_MODE) — объединять нечего
+  if (!observerSig || observerSig.mode !== v.provider.mode) throw new AppError(409, 'err_sig_mode');
   let container;
   let containerName;
   let cmsFileId = null;
@@ -195,12 +193,20 @@ export async function confirm(req, sheetIdRaw, input = {}) {
   } else {
     // ЭЦП: CMS посещённого хранится отдельно, итоговый контейнер — один CMS
     // SignedData с обоими SignerInfo над тем же PDF (наблюдатель, затем посещённый).
-    ({ fileId: cmsFileId } = await putFile(v.cms, `${sheet.number}-observed.cms`, { sheetId: sheet._id, kind: 'cms_observed' }));
     const { buffer: observerCms } = await readVerified(observerSig.cmsFileId);
     container = ncanodeProvider.buildContainer([observerCms, v.cms]);
     containerName = `${sheet.number}.cms`;
+    ({ fileId: cmsFileId } = await putFile(v.cms, `${sheet.number}-observed.cms`, { sheetId: sheet._id, kind: 'cms_observed' }));
   }
   const { fileId: containerFileId } = await putFile(container, containerName, { sheetId: sheet._id, kind: 'signature', mode: v.provider.mode });
+  // originalFileId в условии: отзыв и новая подпись во время проверки меняют оригинал
+  const updated = await db.collection('sheets').findOneAndUpdate(
+    { _id: sheet._id, observedId: req.user._id, status: STATUS.PENDING, revision: sheet.revision, originalFileId: sheet.originalFileId },
+    { $set: { status: STATUS.CONFIRMED, confirmedAt: now, observedComment: comment, overdue: false, updatedAt: now } },
+    { returnDocument: 'after' },
+  );
+  if (!updated) throw new AppError(409, 'err_stale');
+  const commentSha256 = comment ? sha256(Buffer.from(comment)) : null;
   await db.collection('sheets').updateOne({ _id: sheet._id }, { $set: { containerFileId } });
   await db.collection('signatures').insertOne(signatureDoc(req, sheet, 'observed', sheet.revision, docSha, v, { cmsFileId, demoSigner: v.signer ?? null, commentSha256 }));
   await addHistory(sheet._id, STATUS.PENDING, STATUS.CONFIRMED, req.user._id, comment);

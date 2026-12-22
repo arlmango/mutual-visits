@@ -17,7 +17,7 @@ import profileRoutes from './routes/profile.js';
 import sheetRoutes from './routes/sheets.js';
 import adminDataRoutes from './routes/adminData.js';
 import adminManageRoutes from './routes/adminManage.js';
-import miscRoutes from './routes/misc.js';
+import miscRoutes, { healthRoutes } from './routes/misc.js';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -60,6 +60,9 @@ export function createApp({ sessionStore } = {}) {
   for (const f of ['geologica', 'golos-text']) app.use(`/vendor/fonts/${f}`, express.static(fontDir(f), { maxAge: '7d' }));
   app.get('/vendor/chart.umd.min.js', (req, res) => res.sendFile(chartJsPath, { maxAge: '1d' }));
 
+  // до сессии: проверка живости не должна плодить записи сессий
+  app.use('/healthz', healthRoutes);
+
   app.use(express.urlencoded({ extended: true, limit: '300kb', parameterLimit: 5000 }));
   app.use(express.json({ limit: '1mb' }));
 
@@ -87,6 +90,10 @@ export function createApp({ sessionStore } = {}) {
 
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
+    if (res.headersSent) return next(err); // например, обрыв во время потоковой выдачи ZIP
+    // ошибки MongoDB: дубликат уникального ключа и нарушение схемы — это ошибки ввода, а не сервера
+    if (err.code === 11000) err = new AppError(409, 'err_duplicate');
+    else if (err.code === 121) err = new AppError(400, 'err_invalid_input');
     const status = err instanceof AppError ? err.status : err.status ?? 500;
     if (status >= 500) console.error(err);
     const lang = res.locals.lang ?? 'ru';

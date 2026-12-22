@@ -15,6 +15,7 @@ export const config = {
   isProd,
   isTest: env.NODE_ENV === 'test',
   port: Number(env.PORT ?? 3000),
+  host: env.HOST || undefined,
   baseUrl: (env.BASE_URL ?? `http://localhost:${env.PORT ?? 3000}`).replace(/\/$/, ''),
   mongoUri: env.MONGODB_URI ?? 'mongodb://127.0.0.1:27017',
   mongoDb: env.MONGODB_DB ?? 'mutual_visits',
@@ -50,6 +51,14 @@ export const config = {
     from: env.SMTP_FROM ?? 'no-reply@example.edu.kz',
   },
 };
+
+// Опечатка в режиме не должна молча включать демо.
+for (const [name, value, allowed] of [['AUTH_MODE', config.authMode, ['demo', 'oidc']], ['SIGNATURE_MODE', config.signatureMode, ['demo', 'ncanode']]]) {
+  if (!allowed.includes(value)) throw new Error(`${name}: допустимо ${allowed.join(' или ')}, получено «${value}»`);
+}
+if (config.isProd && config.sessionSecret.length < 32) throw new Error('SESSION_SECRET должен быть не короче 32 символов');
+// Демо-вход пускает под любым пользователем без пароля — по умолчанию только с этого компьютера.
+if (config.authMode === 'demo') config.host ??= '127.0.0.1';
 
 if (config.isProd && config.authMode === 'demo' && env.ALLOW_DEMO_IN_PRODUCTION !== '1') {
   throw new Error('AUTH_MODE=demo запрещён при NODE_ENV=production');

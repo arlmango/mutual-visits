@@ -32,6 +32,8 @@ r.post('/profile', async (req, res) => {
   const iin = String(req.body.iin ?? '').replace(/\s/g, '');
   if (iin) {
     if (!isValidIin(iin)) errors.push('iin');
+    // чужой ИИН в профиле позволил бы выдать одного человека за другого
+    else if (await db.collection('users').findOne({ iinHash: iinCrypto.hash(iin), _id: { $ne: req.user._id } })) errors.push('iin');
     else Object.assign(set, { iinEnc: iinCrypto.encrypt(iin), iinHash: iinCrypto.hash(iin), iinMasked: maskIin(iin) });
   } else if (!req.user.iinHash) errors.push('iin');
   if (LANGS.includes(req.body.uiLang)) set.uiLang = req.body.uiLang;
