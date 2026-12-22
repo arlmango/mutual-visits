@@ -16,10 +16,10 @@ function parse(der) {
   return new pkijs.SignedData({ schema: ci.content });
 }
 
-/** Base64 → DER с проверкой алфавита (переносы строк допускаются). */
+/** Base64 → DER с проверкой алфавита (переносы строк и PEM-заголовки NCALayer допускаются). */
 export function decodeBase64(b64) {
   if (typeof b64 !== 'string') return null;
-  const s = b64.replace(/[\r\n\s]/g, '');
+  const s = b64.replace(/-----(BEGIN|END) [A-Z0-9 ]+-----/g, '').replace(/\s/g, '');
   if (!s || !/^[A-Za-z0-9+/]+={0,2}$/.test(s) || s.length % 4 !== 0) return null;
   return Buffer.from(s, 'base64');
 }

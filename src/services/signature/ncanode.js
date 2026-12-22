@@ -8,11 +8,12 @@
 //   certificates: [{ valid, keyUsage, serialNumber, notBefore, notAfter,
 //   subject: { iin, commonName, dn }, revocations: [{ by, revoked }] }],
 //   tsp: { genTime, ... } }] }.
-// Проверено на имитаторе NCANode (scripts/mock-ncanode.js); с реальным NCANode
-// и ключами НУЦ РК — нет (см. README).
+// Тесты идут на имитаторе (scripts/mock-ncanode.js); с NCANode 3.5.1 и настоящим
+// ключом вручную проверены вход и подпись наблюдателя (см. README).
 import { config } from '../../config.js';
 import { decodeBase64, inspect, mergeDetached } from './cms.js';
 
+const reject = (why) => { if (!config.isTest) console.warn(`ЭЦП отклонена: ${why}`); return { ok: false, error: 'invalid' }; };
 const maskIin = (iin) => `${iin.slice(0, 4)}******${iin.slice(10)}`;
 
 async function callVerify(cmsDer, docBuffer) {
@@ -52,7 +53,7 @@ function signerError(signer, cert) {
 }
 
 /** Данные подписанта из элемента signers[] ответа NCANode. */
-function readSigner(signer, iinHashOf) {
+function readSigner(signer, iinHashOf, { login = false } = {}) {
   const certs = signer.certificates ?? [];
   // certificates[] — цепочка; сертификат подписанта — тот, у которого есть ИИН
   // и назначение SIGN (у корневого и промежуточных ИИН нет).
@@ -61,7 +62,8 @@ function readSigner(signer, iinHashOf) {
   const iin = cert.subject?.iin ? String(cert.subject.iin) : null;
   const info = {
     serial: String(cert.serialNumber ?? ''),
-    subject: String(cert.subject?.dn ?? ''),
+    // в DN сертификата ИИН записан открыто (SERIALNUMBER=IIN…) — в базу только маской
+    subject: String(cert.subject?.dn ?? '').replace(/IIN(\d{12})/g, (_, x) => `IIN${maskIin(x)}`),
     commonName: String(cert.subject?.commonName ?? ''),
     iinHash: iin && /^\d{12}$/.test(iin) ? iinHashOf(iin) : null,
     iinMasked: iin && /^\d{12}$/.test(iin) ? maskIin(iin) : null,
@@ -71,9 +73,10 @@ function readSigner(signer, iinHashOf) {
   const genTime = signer.tsp?.genTime ?? signer.bestSignatureTime;
   const tspTime = signer.tsp?.genTime ? new Date(genTime) : null;
   let error = signerError(signer, cert);
-  if (!error && cert.keyUsage && cert.keyUsage !== 'SIGN') error = 'key_usage'; // ключ AUTH не подписывает документы
+  // ключ AUTH не подписывает документы, но годится для входа; метка TSP нужна только документам
+  if (!error && !login && cert.keyUsage && cert.keyUsage !== 'SIGN') error = 'key_usage';
   if (!error && info.notAfter && info.notAfter < (tspTime ?? new Date())) error = 'expired';
-  if (!error && !tspTime) error = 'tsp'; // ТЗ: CAdES с меткой времени TSP обязательна
+  if (!error && !login && !tspTime) error = 'tsp'; // ТЗ: CAdES с меткой времени TSP обязательна
   return { cert: info, tspTime, error };
 }
 
@@ -82,27 +85,29 @@ export const ncanodeProvider = {
   legal: true,
   fileExt: 'cms',
 
-  /** Проверка CMS одного подписанта над PDF. */
-  async verify({ cmsBase64, docBuffer, iinHashOf }) {
+  /** Проверка CMS одного подписанта над PDF (login — над одноразовой строкой входа). */
+  async verify({ cmsBase64, docBuffer, iinHashOf, login = false }) {
     const der = decodeBase64(cmsBase64);
-    if (!der) return { ok: false, error: 'invalid' };
+    if (!der) return reject('не base64');
     let shape;
     try {
       shape = inspect(der);
-    } catch {
-      return { ok: false, error: 'invalid' };
+    } catch (e) {
+      return reject(`не разбирается CMS (${e.message.slice(0, 80)})`);
     }
     // Один подписант и detached: иначе в контейнер мог бы попасть чужой SignerInfo
     // или подписан не PDF, а вложенное содержимое.
-    if (shape.signers !== 1 || !shape.detached) return { ok: false, error: 'invalid' };
+    if (shape.signers !== 1 || !shape.detached) return reject(`подписантов ${shape.signers}, detached ${shape.detached}`);
 
     const res = await callVerify(der, docBuffer);
+    if (res.error === 'invalid') return reject(`NCANode: ${String(res.body?.message ?? '').slice(0, 200)}`);
     if (res.error) return { ok: false, error: res.error };
     const signers = res.body.signers ?? [];
-    if (signers.length !== 1) return { ok: false, error: 'invalid' };
-    const s = readSigner(signers[0], iinHashOf);
+    if (signers.length !== 1) return reject(`NCANode вернул подписантов: ${signers.length}`);
+    const s = readSigner(signers[0], iinHashOf, { login });
+    if (s.error === 'invalid') reject(`статус ${signers[0].status}, ${signers[0].subIndication}`);
     if (s.error) return { ok: false, error: s.error, cert: s.cert, ocsp: s.error === 'revoked' ? 'revoked' : null };
-    if (res.body.valid !== true) return { ok: false, error: 'invalid', cert: s.cert };
+    if (res.body.valid !== true) return { ...reject('NCANode: valid=false'), cert: s.cert };
     return { ok: true, cert: s.cert, ocsp: 'good', chain: 'trusted', tspTime: s.tspTime, cms: der };
   },
 

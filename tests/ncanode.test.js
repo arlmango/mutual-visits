@@ -131,3 +131,37 @@ test('ЭЦП: отклонение неподходящих подписей, з
   assert.equal((await publicVerification(confirmed.verifyToken)).containerOk, null, 'NCANode недоступен — результат неизвестен');
   config.ncanodeUrl = saved;
 });
+
+test('в базе нет открытого ИИН из сертификата', { skip }, async () => {
+  const { getDb } = await import('../src/db/client.js');
+  const docs = await getDb().collection('signatures').find().toArray();
+  assert.ok(docs.length);
+  assert.doesNotMatch(JSON.stringify(docs), /IIN\d{12}/);
+});
+
+test('вход по ЭЦП: только свой профиль, одноразовая строка, отозванный ключ не пускает', { skip }, async () => {
+  const { default: request } = await import('supertest');
+  config.ecpLogin = true;
+  const attempt = async (signer, { replay } = {}) => {
+    const agent = request.agent(app);
+    const csrf = /name="csrf-token" content="([^"]+)"|name="_csrf" value="([^"]+)"/.exec((await agent.get('/login')).text).slice(1).find(Boolean);
+    const { body } = await agent.get('/auth/ecp/challenge').expect(200);
+    const cms = pki.sign(replay ?? Buffer.from(body.data, 'base64'), signer);
+    const res = await agent.post('/auth/ecp').type('form').send({ _csrf: csrf, cms }).expect(302);
+    return { agent, location: res.headers.location, signed: Buffer.from(body.data, 'base64') };
+  };
+  const { decodeBase64 } = await import('../src/services/signature/cms.js');
+  const b64 = pki.sign(Buffer.from('x'), keys.observer);
+  assert.deepEqual(decodeBase64(`-----BEGIN CMS-----\n${b64}\n-----END CMS-----\n`), Buffer.from(b64, 'base64'), 'PEM от NCALayer');
+  const ok = await attempt(keys.observer);
+  assert.equal(ok.location, '/');
+  await ok.agent.get('/notifications').expect(200);
+  assert.equal((await attempt(keys.observerAuth)).location, '/', 'ключ AUTH годится для входа');
+  assert.match((await attempt(keys.observer, { replay: ok.signed })).location, /sigerr_doc_mismatch/);
+  assert.match((await attempt(keys.observerRevoked)).location, /sigerr_revoked/);
+  assert.match((await attempt(keys.observerUntrusted)).location, /sigerr_chain/);
+  const unknown = pki.cert({ issuer: pki.ca('Test NCA RK 2'), iin: '880101999999', cn: 'Nobody' });
+  assert.match((await attempt(unknown)).location, /err_ecp_unknown/);
+  config.ecpLogin = false;
+  await request(app).get('/auth/ecp/challenge').expect(404);
+});

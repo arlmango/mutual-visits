@@ -3,8 +3,28 @@
   const csrf = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
 
   // Подтверждение опасных действий
+  // своё окно подтверждения вместо window.confirm
+  function ask(d, onOk) {
+    const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls, textContent: text || '' });
+    const box = el('dialog', 'confirm');
+    const danger = d.confirmKind === 'danger';
+    const no = el('button', 'btn', d.confirmCancel);
+    const yes = el('button', danger ? 'btn confirm-danger' : 'btn primary', d.confirmOk);
+    no.type = yes.type = 'button';
+    const actions = el('div', 'confirm-actions');
+    actions.append(no, yes);
+    box.append(el('h2', '', d.confirm), el('p', 'muted', d.confirmText), actions);
+    box.setAttribute('aria-label', d.confirm);
+    no.addEventListener('click', () => box.close());
+    yes.addEventListener('click', () => { yes.disabled = true; box.close(); onOk(); });
+    box.addEventListener('click', (e) => { if (e.target === box) box.close(); }); // щелчок по фону
+    box.addEventListener('close', () => box.remove());
+    document.body.append(box);
+    box.showModal();
+    no.focus(); // случайный Enter не должен удалять
+  }
   document.querySelectorAll('form[data-confirm]').forEach((f) => {
-    f.addEventListener('submit', (e) => { if (!window.confirm(f.dataset.confirm)) e.preventDefault(); });
+    f.addEventListener('submit', (e) => { e.preventDefault(); ask(f.dataset, () => f.submit()); });
   });
   document.querySelectorAll('select[data-autosubmit]').forEach((s) => {
     s.addEventListener('change', async () => {

@@ -43,6 +43,9 @@ export const config = {
   // по умолчанию доступны только действующие сертификаты НУЦ РК.
   ncalayerAnyChain: env.NCALAYER_ANY_CHAIN === '1',
 
+  // 1 — дополнительно вход по ключу ЭЦП (только с настоящей проверкой подписи).
+  ecpLogin: env.ECP_LOGIN === '1',
+
   smtp: {
     host: env.SMTP_HOST,
     port: Number(env.SMTP_PORT ?? 587),
@@ -56,6 +59,8 @@ export const config = {
 for (const [name, value, allowed] of [['AUTH_MODE', config.authMode, ['demo', 'oidc']], ['SIGNATURE_MODE', config.signatureMode, ['demo', 'ncanode']]]) {
   if (!allowed.includes(value)) throw new Error(`${name}: допустимо ${allowed.join(' или ')}, получено «${value}»`);
 }
+// Демо-подпись пустила бы под любым ИИН, поэтому вход по ЭЦП — только с проверкой в NCANode.
+if (config.ecpLogin && config.signatureMode !== 'ncanode') throw new Error('ECP_LOGIN=1 требует SIGNATURE_MODE=ncanode');
 if (config.isProd && config.sessionSecret.length < 32) throw new Error('SESSION_SECRET должен быть не короче 32 символов');
 // Демо-вход пускает под любым пользователем без пароля — по умолчанию только с этого компьютера.
 if (config.authMode === 'demo') config.host ??= '127.0.0.1';

@@ -40,9 +40,29 @@ export async function loginWithClaims(req, { sub, email, name }) {
   } else {
     await users.updateOne({ _id: user._id }, { $set: { oidcSub: sub, lastLoginAt: now, ...(name ? { fullName: String(name).slice(0, 300) } : {}) } });
   }
+  await startSession(req, user);
+  return user;
+}
+
+async function startSession(req, user, details) {
   await new Promise((resolve, reject) => req.session.regenerate((e) => (e ? reject(e) : resolve())));
   req.session.userId = String(user._id); // сессия хранится как JSON
   req.user = user;
-  await audit(req, 'login', { objectType: 'user', objectId: user._id });
+  await audit(req, 'login', { objectType: 'user', objectId: user._id, details });
+}
+
+/** Вход по ЭЦП: только в уже существующий профиль с тем же ИИН, новые профили не создаются. */
+export async function loginWithIinHash(req, iinHash) {
+  const users = getDb().collection('users');
+  const found = iinHash ? await users.find({ iinHash }).limit(2).toArray() : [];
+  const user = found.length === 1 ? found[0] : null;
+  const settings = await getSettings();
+  const reason = !user ? 'ecp_unknown' : !user.active ? 'inactive' : !emailDomainAllowed(user.email, settings) ? 'domain' : null;
+  if (reason) {
+    await audit(req, 'login_denied', { objectType: 'user', objectId: user?._id ?? null, details: { reason, method: 'ecp' } });
+    throw new AppError(403, `err_${reason}`);
+  }
+  await users.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
+  await startSession(req, user, { method: 'ecp' });
   return user;
 }

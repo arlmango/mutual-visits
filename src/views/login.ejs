@@ -15,7 +15,21 @@
   <% if (error) { %><p class="alert error"><%= error %></p><% } %>
   <% if (authMode === 'oidc') { %>
     <a class="btn primary" href="/auth/oidc/login"><%= t('login_oidc') %></a>
-  <% } else { %>
+  <% } %>
+  <% if (ecpLogin) { %>
+    <form method="post" action="/auth/ecp" id="sign-form">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <input type="hidden" name="cms" id="cms-field">
+      <button type="button" class="btn primary" id="ncalayer-btn" data-login data-sign-data="/auth/ecp/challenge"
+        data-t-preparing="<%= t('ncl_preparing_login') %>" data-t-wait-key="<%= t('ncl_wait_key') %>" data-t-sending="<%= t('ncl_sending') %>"
+        data-t-not-running="<%= t('ncl_not_running') %>" data-t-closed="<%= t('ncl_closed') %>"
+        data-t-cancelled="<%= t('ncl_cancelled') %>" data-t-error="<%= t('ncl_error') %>"><%= t('login_ecp') %></button>
+      <p class="small ncl-status" id="ncalayer-status" role="status" aria-live="polite"></p>
+    </form>
+    <p class="small muted"><%= t('ecp_first_hint') %></p>
+    <script src="/static/ncalayer.js"></script>
+  <% } %>
+  <% if (authMode !== 'oidc') { %>
     <p class="muted"><%= t('demo_login_hint') %></p>
     <% const rank = (u) => u.roles.includes('admin') ? 0 : u.roles.includes('head') ? 1 : 2; %>
     <div class="demo-users">

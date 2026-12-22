@@ -22,7 +22,7 @@
 <% } %>
 <% if (sheet.status === 'pending' && role === 'observer') { %>
 <section class="card actions-card">
-  <form method="post" action="/sheets/<%= sheet._id %>/withdraw" data-confirm="<%= t('withdraw') %>?">
+  <form method="post" action="/sheets/<%= sheet._id %>/withdraw" data-confirm="<%= t('withdraw_title') %>" data-confirm-text="<%= t('withdraw_text') %>" data-confirm-ok="<%= t('withdraw') %>" data-confirm-cancel="<%= t('cancel') %>">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <button class="btn danger"><%= t('withdraw') %></button>
   </form>

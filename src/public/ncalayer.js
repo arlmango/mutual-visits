@@ -55,7 +55,8 @@
           greeted = true;
           clearTimeout(greetTimer);
           say(msg.tWaitKey, 'wait');
-          const signerParams = { extKeyUsageOids: SIGN_PERSON_OIDS };
+          // для входа подходит и ключ AUTH, и ключ подписи; для документа — только подпись
+          const signerParams = { extKeyUsageOids: params.login ? [] : SIGN_PERSON_OIDS };
           if (params.iin) signerParams.iin = params.iin; // в списке только ключи владельца профиля
           if (params.anyChain) signerParams.chain = []; // тестовые ключи НУЦ РК
           ws.send(JSON.stringify({
@@ -65,7 +66,7 @@
               allowedStorages: null, // все хранилища: файл PKCS12, Kaztoken, удостоверение личности и др.
               format: 'cms',
               data: params.data,
-              signingParams: { decode: true, encapsulate: false, digested: false, tsaProfile: {} },
+              signingParams: { decode: true, encapsulate: false, digested: false, ...(params.login ? {} : { tsaProfile: {} }) },
               signerParams,
               locale: document.documentElement.lang === 'kk' ? 'kk' : 'ru',
             },
@@ -90,7 +91,7 @@
       const r = await fetch(btn.dataset.signData, { headers: { accept: 'application/json' }, credentials: 'same-origin' });
       const body = await r.json().catch(() => ({}));
       if (!r.ok) throw new NclError(body.message || `${msg.tError} (HTTP ${r.status})`, 'server');
-      const cms = await ncaSign(body);
+      const cms = await ncaSign({ ...body, login: 'login' in btn.dataset });
       if (typeof cms !== 'string' || !cms) throw new NclError(msg.tError, 'protocol');
       say(msg.tSending, 'wait');
       document.getElementById('cms-field').value = cms;

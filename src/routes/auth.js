@@ -1,9 +1,12 @@
 // Вход: OpenID Connect (Authorization Code + PKCE) или демо-режим без IdP.
+import crypto from 'node:crypto';
 import { Router } from 'express';
 import * as oidc from 'openid-client';
 import { config } from '../config.js';
 import { getDb } from '../db/client.js';
-import { loginWithClaims } from '../auth/login.js';
+import { loginWithClaims, loginWithIinHash } from '../auth/login.js';
+import { ncanodeProvider } from '../services/signature/ncanode.js';
+import { iinCrypto } from '../services/iinCrypto.js';
 import { audit } from '../services/audit.js';
 import { LANGS } from '../domain/formTemplate.js';
 import { AppError } from '../errors.js';
@@ -30,7 +33,40 @@ r.get('/login', async (req, res) => {
   const demoUsers = config.authMode === 'demo'
     ? await getDb().collection('users').find({ active: true }, { projection: { fullName: 1, email: 1, roles: 1, position: 1 } }).sort({ fullName: 1 }).toArray()
     : [];
-  res.render('login', { demoUsers, error: /^err_[a-z_]+$/.test(req.query.error) ? res.locals.t(String(req.query.error)) : null });
+  res.render('login', { demoUsers, ecpLogin: config.ecpLogin, error: /^(sig)?err_[a-z_]+$/.test(req.query.error) ? res.locals.t(String(req.query.error)) : null });
+});
+
+const ECP_TTL_MS = 5 * 60_000;
+
+/** Одноразовая строка, которую пользователь подписывает своим ключом. */
+r.get('/auth/ecp/challenge', (req, res) => {
+  if (!config.ecpLogin) throw new AppError(404, 'err_not_found');
+  const text = `Вход в систему взаимопосещений ${config.baseUrl}\n${crypto.randomBytes(32).toString('hex')}`;
+  const data = Buffer.from(text).toString('base64');
+  req.session.ecp = { data, expires: Date.now() + ECP_TTL_MS };
+  res.json({ data, anyChain: config.ncalayerAnyChain });
+});
+
+r.post('/auth/ecp', async (req, res) => {
+  if (!config.ecpLogin) throw new AppError(404, 'err_not_found');
+  const challenge = req.session.ecp;
+  delete req.session.ecp; // одна попытка на одну строку
+  const fail = (code) => res.redirect(`/login?error=${code}`);
+  if (!challenge || challenge.expires < Date.now()) return fail('err_ecp_expired');
+  const v = await ncanodeProvider.verify({
+    cmsBase64: req.body.cms, docBuffer: Buffer.from(challenge.data, 'base64'), iinHashOf: iinCrypto.hash, login: true,
+  });
+  if (!v.ok) {
+    await audit(req, 'login_denied', { details: { reason: v.error, method: 'ecp' } });
+    return fail(`sigerr_${v.error}`);
+  }
+  try {
+    await loginWithIinHash(req, v.cert.iinHash);
+  } catch (e) {
+    if (e instanceof AppError) return fail(e.code);
+    throw e;
+  }
+  return res.redirect('/');
 });
 
 r.post('/auth/demo', async (req, res) => {
