@@ -7,7 +7,7 @@
     <select name="zipLang"><% for (const l of ['ru', 'kz', 'en']) { %><option value="<%= l %>"><%= l.toUpperCase() %></option><% } %></select>
     <button class="btn"><%= t('export_zip') %></button>
   </form>
-  <span class="count num"><%= rows.length %></span>
+  <span class="count num"><%= total %></span>
 </div>
 </div>
 <details class="card filter-box" <%= Object.keys(f).some((k) => f[k] != null && f[k] !== '') ? 'open' : '' %>>
@@ -39,4 +39,7 @@
   </tbody>
 </table>
 </div>
+<% if (pages > 1) { const link = (n) => '?' + (qs ? qs + '&' : '') + 'page=' + n; %>
+<p class="pager"><% if (page > 0) { %><a href="<%= link(page - 1) %>">←</a><% } %> <%= page + 1 %> / <%= pages %> <% if (page + 1 < pages) { %><a href="<%= link(page + 1) %>">→</a><% } %></p>
+<% } %>
 <%- include('../partials/foot') %>

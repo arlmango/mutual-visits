@@ -59,6 +59,87 @@ npm start
 npm test
 ```
 
+## Запуск в Docker
+
+```bash
+docker compose up -d --build
+```
+
+```bash
+docker compose exec app npm run seed
+```
+
+Приложение — на http://localhost:3000. HTTPS (TLS 1.2+, Caddy) —
+`DOMAIN=<домен> docker compose --profile https up -d`; в `.env` при этом задать
+`TRUST_PROXY=1`, `BASE_URL=https://<домен>`, а для эксплуатации — `NODE_ENV=production`,
+секреты и `AUTH_MODE=oidc`. Тестовая и рабочая среды различаются только `.env`.
+
+## Резервные копии
+
+```bash
+npm run backup
+```
+
+Копия базы вместе с файлами (GridFS) в `backups/`, хранится 30 дней; в Docker —
+ежедневно (`docker compose --profile backup up -d`). Проверка восстановления
+(раз в семестр) идёт в отдельную базу `<имя>_restore`:
+
+```bash
+sh scripts/restore.sh backups/<файл>.archive.gz
+```
+
+## Проверка нагрузки
+
+`npm run perf` создаёт отдельную базу с 1 000 пользователей и 5 000 листов и удаляет
+её после замера. Результат 2026-12-22 на ноутбуке разработчика: страницы реестра и
+аналитики — до 0,2 с, один PDF — 0,1 с, общий отчёт PDF + XLSX — 2,3 с (норма ТЗ 60 с).
+
+## Критерии приёмки (раздел 9 ТЗ)
+
+| Критерий | Состояние |
+|---|---|
+| Адрес вне разрешённого домена отклоняется, корпоративный создаёт профиль | выполнено (демо-вход; с реальным IdP не проверялось) |
+| Нельзя выбрать себя и подписать непроверенный лист | выполнено, тесты |
+| Подпись с чужим ИИН отклоняется | выполнено, тесты (тестовый УЦ) |
+| Отозванный и просроченный сертификат отклоняются | выполнено на имитаторе NCANode; с OCSP НУЦ РК не проверялось |
+| Две подписи проверяются внешним средством (ezsigner.kz) | **не проверялось** — нужен настоящий ключ НУЦ РК |
+| После первой подписи содержимое не изменить | выполнено, тесты |
+| Возврат аннулирует подпись наблюдателя | выполнено, тесты |
+| Оценки и заключение совпадают на RU, KZ, EN | выполнено: один набор кодов на все языки |
+| Цифры дашборда совпадают с XLSX | выполнено: общий расчёт |
+| Отчёт за семестр не дольше 60 с | выполнено, `npm run perf` |
+| Действия из 6.6 есть в журнале | выполнено |
+
+Отличие от ТЗ (п. 4.5): комментарий посещённого не входит в подписанный PDF, потому
+что по п. 4.4 обе подписи ставятся на один и тот же PDF; подробнее — в «Решениях».
+
+## MongoDB в проекте
+
+MongoDB — единственное хранилище: документы, файлы (GridFS), сессии и журнал.
+Посмотреть данные после `npm run seed` можно в MongoDB Compass
+(`mongodb://127.0.0.1:27017`, база `mutual_visits`) или в `mongosh mutual_visits`:
+
+```js
+db.getCollectionNames()
+db.sheets.findOne({ status: 'confirmed' })          // вложенные документы листа
+db.sheets.aggregate([                               // агрегация: кого и сколько посетили
+  { $match: { status: 'confirmed' } },
+  { $group: { _id: '$observedName', visits: { $sum: 1 }, avgP1: { $avg: '$scores.P1' } } },
+  { $sort: { visits: -1 } }
+])
+db.departments.aggregate([                          // $graphLookup: дерево подразделений
+  { $match: { code: 'SIT' } },
+  { $graphLookup: { from: 'departments', startWith: '$_id', connectFromField: '_id',
+                    connectToField: 'parentId', as: 'children' } }
+])
+db.getCollectionInfos({ name: 'sheets' })[0].options.validator   // $jsonSchema
+db.sheets.getIndexes()
+db.sheets.find({ status: 'confirmed' }).explain('executionStats')
+```
+
+Где что в коде: схема и индексы — `src/db/schema.js`, агрегации с `$facet` —
+`src/services/analytics.js`, GridFS — `src/services/files.js`.
+
 ## Демо-пользователи
 
 Все люди и ИИН вымышлены; ИИН синтетические (корректный контрольный разряд).
@@ -295,9 +376,7 @@ tests/                 unit + интеграционные (supertest + MongoDB)
 
 ## Известные замечания
 
-* `npm audit` сообщает об уязвимостях (moderate/high) в транзитивных зависимостях
-  `exceljs` (`unzipper`, `uuid`, `glob`, `minimatch`). Приложение только **создаёт**
-  XLSX и не читает загружаемые файлы, поэтому уязвимые пути не используются;
-  обновить, когда выйдет исправленная версия `exceljs`.
+* Транзитивные зависимости `exceljs` и `archiver` подняты через `overrides` в
+  `package.json`; `npm audit` уязвимостей не находит (проверено 2026-12-22).
 * Ключи `IIN_ENC_KEY`/`IIN_HMAC_KEY` нельзя менять после наполнения базы без
   перешифрования ИИН.

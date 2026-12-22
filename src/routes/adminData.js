@@ -6,7 +6,7 @@ import { requireAuth, requireRole } from '../auth/middleware.js';
 import { AppError } from '../errors.js';
 import { LANGS } from '../domain/formTemplate.js';
 import { isOverdue } from '../domain/workflow.js';
-import { parseFilter, filterToQuery } from '../services/filters.js';
+import { parseFilter, filterToQuery, buildMatch } from '../services/filters.js';
 import { computeAnalytics } from '../services/analytics.js';
 import { registryRows, registryXlsx, analyticsXlsx, zipSheets } from '../services/exports.js';
 import { startReport } from '../services/reports.js';
@@ -17,6 +17,7 @@ import { publishedTemplate, toId, headScope, hasRole } from '../services/sheets.
 const r = Router();
 r.use('/admin', requireAuth);
 const staff = requireRole('admin', 'head');
+const PAGE = 200;
 
 async function filterOptions(user) {
   const db = getDb();
@@ -34,8 +35,11 @@ const xlsxType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sh
 
 r.get('/admin/registry', staff, async (req, res) => {
   const f = parseFilter(req.query);
-  const rows = (await registryRows(f, req.user, 1000)).map((s) => ({ ...s, overdue: isOverdue(s) }));
-  res.render('admin/registry', { f, rows, qs: filterToQuery(f), ...(await filterOptions(req.user)) });
+  const total = await getDb().collection('sheets').countDocuments(await buildMatch(f, req.user));
+  const pages = Math.max(1, Math.ceil(total / PAGE));
+  const page = Math.min(pages - 1, Math.max(0, Number.parseInt(req.query.page ?? '0', 10) || 0));
+  const rows = (await registryRows(f, req.user, PAGE, page * PAGE)).map((s) => ({ ...s, overdue: isOverdue(s) }));
+  res.render('admin/registry', { f, rows, total, page, pages, qs: filterToQuery(f), ...(await filterOptions(req.user)) });
 });
 
 r.get('/admin/registry/export.xlsx', staff, async (req, res) => {

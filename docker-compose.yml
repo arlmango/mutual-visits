@@ -1,0 +1,62 @@
+# Приложение + MongoDB. Настройки берутся из .env (если есть), см. .env.example.
+#   docker compose up -d --build                  — приложение на http://localhost:3000
+#   docker compose --profile https up -d          — плюс HTTPS (Caddy, TLS 1.2+), нужен DOMAIN
+#   docker compose --profile backup up -d         — плюс ежедневные резервные копии в ./backups
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      MONGODB_URI: mongodb://mongo:27017
+      HOST: 0.0.0.0
+    ports:
+      - "127.0.0.1:3000:3000" # только с этого компьютера: в демо-режиме вход без пароля
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  mongo:
+    image: mongo:8
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  https:
+    image: caddy:2
+    profiles: [https]
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN:-localhost} --to app:3000
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy-data:/data
+    depends_on: [app]
+
+  backup:
+    image: mongo:8
+    profiles: [backup]
+    restart: unless-stopped
+    environment:
+      MONGODB_URI: mongodb://mongo:27017
+      MONGODB_DB: ${MONGODB_DB:-mutual_visits}
+      BACKUP_DIR: /backups
+    volumes:
+      - ./backups:/backups
+      - ./scripts/backup.sh:/backup.sh:ro
+    entrypoint: ["sh", "-c", "while true; do sh /backup.sh; sleep 86400; done"]
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+volumes:
+  mongo-data:
+  caddy-data:

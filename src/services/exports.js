@@ -21,9 +21,9 @@ function sheetWithHeader(wb, name, header, rows) {
   return ws;
 }
 
-export async function registryRows(f, user, limit = 5000) {
+export async function registryRows(f, user, limit = 5000, skip = 0) {
   const match = await buildMatch(f, user);
-  return getDb().collection('sheets').find(match).sort({ 'general.date': -1, number: -1 }).limit(limit).toArray();
+  return getDb().collection('sheets').find(match).sort({ 'general.date': -1, number: -1 }).skip(skip).limit(limit).toArray();
 }
 
 export async function registryXlsx(f, user, lang) {

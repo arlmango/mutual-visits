@@ -59,10 +59,18 @@
   <h2><%= t('matrix') %></h2>
   <% const obs = [...new Set(a.matrix.map((m) => m.observer))]; const vis = [...new Set(a.matrix.map((m) => m.observed))];
      const cell = new Map(a.matrix.map((m) => [m.observer + '|' + m.observed, m.n])); %>
+  <% if (obs.length * vis.length > 2500) { /* большая матрица: показываем частые пары, полная — в XLSX */ %>
+  <p class="muted"><%= t('matrix_large') %></p>
+  <div class="table-wrap"><table class="table compact">
+    <thead><tr><th><%= t('observer') %></th><th><%= t('observed') %></th><th>n</th></tr></thead>
+    <tbody><% for (const m of [...a.matrix].sort((x, y) => y.n - x.n).slice(0, 100)) { %><tr><td><%= m.observer %></td><td><%= m.observed %></td><td><%= m.n %></td></tr><% } %></tbody>
+  </table></div>
+  <% } else { %>
   <div class="table-wrap"><table class="table compact matrix">
     <thead><tr><th><%= t('observer') %> \ <%= t('observed') %></th><% for (const v of vis) { %><th><%= v %></th><% } %></tr></thead>
     <tbody><% for (const o of obs) { %><tr><th><%= o %></th><% for (const v of vis) { %><% const n = cell.get(o + '|' + v) || 0; %><td class="mx mx<%= Math.min(n, 3) %>"><%= n || '' %></td><% } %></tr><% } %></tbody>
   </table></div>
+  <% } %>
 </section>
 <script src="/vendor/chart.umd.min.js"></script>
 <script src="/static/charts.js?v=<%= assetVersion %>"></script>
