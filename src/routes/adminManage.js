@@ -1,13 +1,14 @@
 // Справочники и настройки (раздел 6.5): пользователи и роли, подразделения,
 // учебные периоды и нормы, настройки, шаблоны и переводы, дисциплины/группы.
 import { Router } from 'express';
+import { ObjectId } from 'mongodb';
 import { getDb } from '../db/client.js';
 import { requireAuth, requireRole } from '../auth/middleware.js';
 import { AppError } from '../errors.js';
 import { LANGS } from '../domain/formTemplate.js';
 import { parseDate } from '../domain/validation.js';
 import { audit } from '../services/audit.js';
-import { getSettings, updateSettings } from '../services/settings.js';
+import { getSettings, updateSettings, periodForDate } from '../services/settings.js';
 import { toId } from '../services/sheets.js';
 
 const r = Router();
@@ -73,6 +74,15 @@ r.post('/admin/departments', admin, async (req, res) => {
 });
 
 // ---------- Учебные периоды и нормы ----------
+/** Лист хранит id периода по дате занятия: после смены границ периода связь пересчитывается. */
+async function relinkSheets(periodId) {
+  const sheets = getDb().collection('sheets');
+  const { startDate, endDate } = await getDb().collection('periods').findOne({ _id: periodId });
+  const moved = await sheets.distinct('general.date', { periodId, 'general.date': { $ne: null, $not: { $gte: startDate, $lte: endDate } } });
+  for (const d of moved) await sheets.updateMany({ periodId, 'general.date': d }, { $set: { periodId: (await periodForDate(d))?._id ?? null } });
+  await sheets.updateMany({ 'general.date': { $gte: startDate, $lte: endDate }, periodId: { $ne: periodId } }, { $set: { periodId } });
+}
+
 r.get('/admin/periods', admin, async (req, res) => {
   const periods = await getDb().collection('periods').find().sort({ startDate: -1 }).toArray();
   res.render('admin/periods', { periods });
@@ -90,10 +100,11 @@ r.post('/admin/periods', admin, async (req, res) => {
     academicYear, semester, startDate, endDate: new Date(endDate.getTime() + 864e5 - 1),
     norm: { conduct: Math.max(0, Math.min(100, Number.parseInt(req.body.normConduct, 10) || 0)), receive: Math.max(0, Math.min(100, Number.parseInt(req.body.normReceive, 10) || 0)) },
   };
-  const id = optId(req.body.id);
+  const id = optId(req.body.id) ?? new ObjectId();
   const col = getDb().collection('periods');
-  if (id) await col.updateOne({ _id: id }, { $set: doc });
-  else await col.insertOne(doc);
+  if (await col.findOne({ _id: { $ne: id }, startDate: { $lte: doc.endDate }, endDate: { $gte: startDate } })) throw new AppError(409, 'err_period_overlap');
+  await col.updateOne({ _id: id }, { $set: doc }, { upsert: true });
+  await relinkSheets(id);
   await audit(req, 'period_change', { objectType: 'period', objectId: id, details: { academicYear, semester, norm: doc.norm } });
   res.redirect('/admin/periods');
 });
@@ -106,10 +117,13 @@ r.get('/admin/settings', admin, async (req, res) => {
 r.post('/admin/settings', admin, async (req, res) => {
   const domains = s(req.body.allowedDomains, 2000).split(/[,\s]+/).map((d) => d.toLowerCase().replace(/^@/, '')).filter((d) => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(d));
   const holidays = s(req.body.holidays, 4000).split(/[,\s]+/).filter((d) => parseDate(d));
+  // домен самого администратора остаётся: без него никто из его домена больше не войдёт
+  const own = req.user.email.split('@')[1];
+  const reminder = Number.parseInt(req.body.reminderDaysBefore, 10);
   const patch = {
-    allowedDomains: domains.length ? domains : (await getSettings()).allowedDomains,
+    allowedDomains: domains.length ? [...new Set([...domains, own])] : (await getSettings()).allowedDomains,
     responseDays: Math.max(1, Math.min(60, Number.parseInt(req.body.responseDays, 10) || 5)),
-    reminderDaysBefore: Math.max(0, Math.min(30, Number.parseInt(req.body.reminderDaysBefore, 10) || 1)),
+    reminderDaysBefore: Number.isNaN(reminder) ? 1 : Math.max(0, Math.min(30, reminder)),
     holidays,
   };
   await updateSettings(patch);
@@ -161,8 +175,9 @@ r.post('/admin/templates/:id', admin, async (req, res) => {
   await col.updateOne({ _id: tpl._id, status: 'draft' }, { $set: { translations } });
   await audit(req, 'template_change', { objectType: 'template', objectId: tpl._id, details: { version: tpl.version } });
   if (req.body.publish === '1') {
-    await col.updateMany({ code: tpl.code, status: 'published' }, { $set: { status: 'archived' } });
+    // сначала новая, потом старая: при сбое между запросами опубликованная версия всё равно есть
     await col.updateOne({ _id: tpl._id }, { $set: { status: 'published', publishedAt: new Date() } });
+    await col.updateMany({ code: tpl.code, status: 'published', _id: { $ne: tpl._id } }, { $set: { status: 'archived' } });
     await audit(req, 'template_publish', { objectType: 'template', objectId: tpl._id, details: { version: tpl.version } });
   }
   res.redirect(`/admin/templates/${tpl._id}`);

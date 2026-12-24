@@ -7,7 +7,7 @@
     <div class="person"><span class="ava"><%= initials(sheet.observedName) %></span><span><small><%= t('observed') %></small><b><%= sheet.observedName %></b></span></div>
   </div>
   <%- include('partials/steps') %>
-  <% if (sheet.status === 'pending') { %><p class="due"><%= t('due') %>: <b class="num"><%= fd(sheet.dueAt) %></b><% if (sheet.overdue) { %> <span class="st st-overdue"><%= t('overdue') %></span><% } %></p><% } %>
+  <% if (sheet.status === 'pending') { %><p class="due"><%= t('due') %>: <b class="num"><%= fdl(sheet.dueAt) %></b><% if (sheet.overdue) { %> <span class="st st-overdue"><%= t('overdue') %></span><% } %></p><% } %>
 </div>
 
 <% if (sheet.status === 'pending' && role === 'observed') { %>

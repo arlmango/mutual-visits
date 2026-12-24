@@ -135,6 +135,9 @@ test('срок ответа в рабочих днях с учётом выхо�
   // пятница 2026-12-11 + 5 рабочих дней = пятница 2026-12-18
   assert.equal(addBusinessDays(new Date('2026-12-11T10:00:00Z'), 5).toISOString().slice(0, 10), '2026-12-18');
   // с праздниками 16 и 17 декабря срок сдвигается на вторник 2026-12-22
+  // понедельник 02:00 в Астане — ещё воскресенье по UTC; срок считается от местного понедельника
+  const astana = (d) => new Date(d.getTime() + 5 * 3600e3).toISOString().slice(0, 10);
+  assert.equal(astana(addBusinessDays(new Date('2026-12-06T21:00:00Z'), 5, [], astana)), '2026-12-14');
   assert.equal(addBusinessDays(new Date('2026-12-11T10:00:00Z'), 5, ['2026-12-16', '2026-12-17']).toISOString().slice(0, 10), '2026-12-22');
 });
 

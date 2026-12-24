@@ -15,7 +15,7 @@
     "db:init": "node scripts/init-db.js",
     "perf": "node scripts/perf-check.js",
     "backup": "sh scripts/backup.sh",
-    "test": "node --test --test-concurrency=1 \"tests/**/*.test.js\""
+    "test": "node --test \"tests/**/*.test.js\""
   },
   "dependencies": {
     "@fontsource-variable/geologica": "^5.3.1",

@@ -25,8 +25,8 @@ const HASH = { '2.16.840.1.101.3.4.2.1': 'sha256', '2.16.840.1.101.3.4.2.2': 'sh
 
 const rdn = (name, oid) => name.typesAndValues.find((x) => x.type === oid)?.value.valueBlock.value ?? null;
 const dn = (name) => name.typesAndValues.map((x) => `${({ [OID.cn]: 'CN', [OID.serialNumber]: 'SERIALNUMBER', [OID.surname]: 'SURNAME', [OID.o]: 'O', [OID.c]: 'C' })[x.type] ?? x.type}=${x.value.valueBlock.value}`).join(', ');
-// Серийный номер — hex без ведущих нулей (как печатает openssl x509 -serial, в нижнем регистре).
-const hex = (cert) => BigInt(`0x${Buffer.from(cert.serialNumber.valueBlock.valueHexView).toString('hex') || '0'}`).toString(16);
+// Серийный номер — hex целыми байтами без знакового 00 (как печатает openssl x509 -serial, в нижнем регистре).
+const hex = (cert) => Buffer.from(cert.serialNumber.valueBlock.valueHexView).toString('hex').replace(/^00(?=[89a-f])/, '');
 
 function certInfo(cert, revokedSet) {
   const serial = rdn(cert.subject, OID.serialNumber) ?? '';

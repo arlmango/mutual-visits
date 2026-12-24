@@ -39,13 +39,18 @@ export function csrf(req, res, next) {
   const expected = Buffer.from(String(req.session?.csrf ?? ''));
   // сравниваются длины в байтах: иначе не-ASCII токен роняет timingSafeEqual с 500
   const ok = expected.length > 0 && sent.length === expected.length && crypto.timingSafeEqual(sent, expected);
-  if (!ok) return next(new AppError(403, 'err_forbidden', 'csrf'));
+  if (!ok) {
+    // вкладка входа, открытая до входа или выхода в другой вкладке: новая страница получит свежий токен
+    if (req.path.startsWith('/auth/')) return res.redirect('/login?error=err_csrf');
+    return next(new AppError(403, 'err_csrf'));
+  }
   next();
 }
 
 export function requireAuth(req, res, next) {
   if (req.user) return next();
   if (req.path.startsWith('/api/')) return next(new AppError(401, 'err_forbidden'));
+  if (req.method === 'GET' && req.path !== '/') req.session.returnTo = req.originalUrl; // ссылка из письма откроется после входа
   res.redirect('/login');
 }
 

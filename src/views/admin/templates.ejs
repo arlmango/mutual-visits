@@ -10,7 +10,7 @@
   <tbody>
   <% for (const tp of templates) { %>
     <tr><td><%= tp.code %></td><td>v<%= tp.version %></td><td><%= tp.status %></td>
-      <td><%= new Date(tp.createdAt).toISOString().slice(0, 10) %></td>
+      <td><%= localDay(tp.createdAt) %></td>
       <td><a class="btn small" href="/admin/templates/<%= tp._id %>"><%= tp.status === 'draft' ? t('edit') : t('open') %></a></td></tr>
   <% } %>
   </tbody>

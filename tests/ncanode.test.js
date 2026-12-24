@@ -16,6 +16,7 @@ import { iinCrypto } from '../src/services/iinCrypto.js';
 import { inspect } from '../src/services/signature/cms.js';
 import { publicVerification } from '../src/services/approval.js';
 
+config.mongoDb = config.mongoDb.replace(/_test$/, '_nca_test'); // своя база: файлы тестов идут параллельно
 const available = await mongoAvailable();
 const skip = !available ? 'MongoDB недоступна (MONGODB_URI)' : !opensslAvailable() ? 'нужен OpenSSL ≥ 3.4' : false;
 

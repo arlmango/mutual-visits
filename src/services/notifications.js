@@ -11,6 +11,8 @@ function mailer() {
     host: config.smtp.host,
     port: config.smtp.port,
     secure: config.smtp.port === 465,
+    connectionTimeout: 10_000,
+    socketTimeout: 20_000,
     auth: config.smtp.user ? { user: config.smtp.user, pass: config.smtp.pass } : undefined,
   });
   return transport;
@@ -31,7 +33,12 @@ export async function notify(userId, type, { sheetId = null, params = {}, link =
     userId, type, sheetId, channel: 'app', params, link, sentAt: now, readAt: null, createdAt: now,
   });
   const m = mailer();
-  if (!m) return;
+  // письмо уходит в фоне: медленный почтовый сервер не должен задерживать подписание
+  if (m) sendEmail(m, userId, type, { sheetId, params, link, now }).catch((e) => console.error('[email]', e.message));
+}
+
+async function sendEmail(m, userId, type, { sheetId, params, link, now }) {
+  const db = getDb();
   const user = await db.collection('users').findOne({ _id: userId });
   if (!user?.email) return;
   const lang = user.uiLang ?? 'ru';

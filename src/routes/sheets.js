@@ -42,7 +42,7 @@ r.get('/sheets/new', requireProfile, async (req, res) => {
   }
   const teachers = await db.collection('users').find(filter, { projection: { fullName: 1, departmentId: 1, position: 1 } })
     .sort({ fullName: 1 }).limit(200).toArray();
-  const period = await periodForDate(new Date());
+  const period = await periodForDate();
   const counts = period ? await db.collection('sheets').aggregate([
     { $match: { periodId: period._id, status: STATUS.CONFIRMED, observedId: { $in: teachers.map((x) => x._id) } } },
     { $group: { _id: '$observedId', n: { $sum: 1 } } },

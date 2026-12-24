@@ -3,6 +3,7 @@ import { getDb } from '../db/client.js';
 import { STATUS } from '../domain/workflow.js';
 import { notify } from './notifications.js';
 import { getSettings } from './settings.js';
+import { localDay } from '../localTime.js';
 
 export async function runDeadlineSweep(now = new Date()) {
   const db = getDb();
@@ -20,7 +21,7 @@ export async function runDeadlineSweep(now = new Date()) {
     const r = await sheets.updateOne({ _id: s._id, reminderSentAt: null }, { $set: { reminderSentAt: now } });
     if (r.modifiedCount) {
       await notify(s.observedId, 'reminder', {
-        sheetId: s._id, params: { number: s.number, due: s.dueAt.toISOString().slice(0, 10) }, link: `/sheets/${s._id}`,
+        sheetId: s._id, params: { number: s.number, due: localDay(s.dueAt) }, link: `/sheets/${s._id}`,
       });
     }
   }

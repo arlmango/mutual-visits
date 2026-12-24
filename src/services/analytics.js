@@ -10,6 +10,21 @@ import { periodForDate } from './settings.js';
 const round = (x, n = 2) => (x == null || Number.isNaN(x) ? null : Math.round(x * 10 ** n) / 10 ** n);
 const toMap = (arr) => Object.fromEntries(arr.map((x) => [x._id ?? '—', x.n]));
 
+const sumBy = (arr, fn) => arr.reduce((a, x) => a + fn(x), 0);
+
+async function planPeriods(f) {
+  const chosen = !!(f.periodId || f.academicYear || f.semester);
+  if (!chosen) {
+    const p = await periodForDate(f.dateTo ?? f.dateFrom ?? undefined);
+    return { chosen, periods: p ? [p] : [] };
+  }
+  const q = {};
+  if (f.periodId) q._id = f.periodId;
+  if (f.academicYear) q.academicYear = f.academicYear;
+  if (f.semester) q.semester = f.semester;
+  return { chosen, periods: await getDb().collection('periods').find(q).sort({ startDate: 1 }).toArray() };
+}
+
 export async function computeAnalytics(f, user) {
   const db = getDb();
   const match = await buildMatch(f, user, { confirmedOnly: true });
@@ -28,8 +43,7 @@ export async function computeAnalytics(f, user) {
           { $project: { s: { $objectToArray: '$scores' } } }, { $unwind: '$s' }, { $match: { 's.v': { $ne: null } } },
           { $group: { _id: { k: '$s.k', v: '$s.v' }, n: { $sum: 1 } } },
         ],
-        conducted: [{ $group: { _id: '$observerId', n: { $sum: 1 } } }],
-        received: [{ $group: { _id: '$observedId', n: { $sum: 1 } } }],
+        received: [{ $group: { _id: '$observedId' } }],
         matrix: [{ $group: { _id: { o: '$observerName', v: '$observedName' }, n: { $sum: 1 } } }, { $sort: { '_id.o': 1, '_id.v': 1 } }],
         revisit: [
           { $match: { conclusion: { $in: ['C3', 'C4'] } } }, { $sort: { 'general.date': -1 } },
@@ -67,26 +81,31 @@ export async function computeAnalytics(f, user) {
   const tq = { roles: 'teacher', profileComplete: true, active: true };
   if (scope) tq.departmentId = { $in: scope };
   const teachers = await db.collection('users').find(tq, { projection: { fullName: 1, departmentId: 1 } }).sort({ fullName: 1 }).toArray();
-  const period = f.periodId ? await db.collection('periods').findOne({ _id: f.periodId }) : await periodForDate(new Date());
-  const norm = period?.norm ?? { conduct: 0, receive: 0 };
-  const cMap = new Map(facets.conducted.map((x) => [String(x._id), x.n]));
-  const rMap = new Map(facets.received.map((x) => [String(x._id), x.n]));
+  // Норма задана на семестр, поэтому считаются только посещения тех же семестров:
+  // выбранных в фильтре (нормы складываются), иначе — текущего.
+  const { periods, chosen } = await planPeriods(f);
+  const norm = { conduct: sumBy(periods, (p) => p.norm.conduct), receive: sumBy(periods, (p) => p.norm.receive) };
+  const inPlan = { $match: { $and: [match, { periodId: { $in: periods.map((p) => p._id) } }] } };
+  const perUser = async (field) => new Map((await db.collection('sheets').aggregate([inPlan, { $group: { _id: `$${field}`, n: { $sum: 1 } } }]).toArray())
+    .map((x) => [String(x._id), x.n]));
+  const [cMap, rMap] = await Promise.all([perUser('observerId'), perUser('observedId')]);
+  const visited = new Set(facets.received.map((x) => String(x._id)));
   const plan = teachers.map((u) => {
     const conducted = cMap.get(String(u._id)) ?? 0;
     const received = rMap.get(String(u._id)) ?? 0;
     return {
       id: u._id, name: u.fullName, department: deptName.get(String(u.departmentId)) ?? null,
       conducted, received, normConduct: norm.conduct, normReceive: norm.receive,
-      done: conducted >= norm.conduct && received >= norm.receive,
+      done: periods.length > 0 && conducted >= norm.conduct && received >= norm.receive,
     };
   });
-  const covered = plan.filter((p) => p.received > 0).length;
+  const covered = plan.filter((p) => visited.has(String(p.id))).length;
   const coverageByDept = {};
   for (const p of plan) {
     const k = p.department?.ru ?? '—';
     coverageByDept[k] ??= { total: 0, covered: 0, name: p.department };
     coverageByDept[k].total += 1;
-    if (p.received > 0) coverageByDept[k].covered += 1;
+    if (visited.has(String(p.id))) coverageByDept[k].covered += 1;
   }
 
   // Сроки согласования — по всем листам в фильтре, кроме черновиков.
@@ -103,8 +122,10 @@ export async function computeAnalytics(f, user) {
     },
   ]).toArray();
 
+  const label = periods.map((p) => `${p.academicYear} / ${p.semester}`).join(', ') || '—';
   return {
-    period,
+    periodLabel: chosen ? label : null,
+    planLabel: label,
     total: facets.total[0]?.n ?? 0,
     byMonth: facets.byMonth,
     byDept,

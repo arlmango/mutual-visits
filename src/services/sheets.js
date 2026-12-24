@@ -8,6 +8,7 @@ import { STATUS, EDITABLE_STATUSES, checkAction, isOverdue } from '../domain/wor
 import { LANGS } from '../domain/formTemplate.js';
 import { audit } from './audit.js';
 import { periodForDate, departmentSubtree } from './settings.js';
+import { localDay } from '../localTime.js';
 
 export const hasRole = (user, role) => !!user?.roles?.includes(role);
 
@@ -51,9 +52,9 @@ export async function createSheet(req, observedIdRaw, lang = 'ru') {
   if (!observed) throw new AppError(400, 'err_target');
   const tpl = await publishedTemplate();
   const now = new Date();
-  const period = await periodForDate(now);
+  const period = await periodForDate();
   const sheet = {
-    number: await nextNumber(now.getUTCFullYear()),
+    number: await nextNumber(localDay(now).slice(0, 4)),
     templateId: tpl._id,
     templateVersion: tpl.version,
     lang: LANGS.includes(lang) ? lang : 'ru',
@@ -96,7 +97,7 @@ async function explainNoMatch(sheetId, userId, action) {
 export async function saveDraft(req, sheetIdRaw, input) {
   const sheetId = toId(sheetIdRaw);
   const content = sanitizeContent(input);
-  const period = await periodForDate(content.general.date ?? new Date());
+  const period = await periodForDate(content.general.date ?? undefined);
   const db = getDb();
   const r = await db.collection('sheets').findOneAndUpdate(
     { _id: sheetId, observerId: req.user._id, status: { $in: EDITABLE_STATUSES }, deletedAt: { $exists: false } },

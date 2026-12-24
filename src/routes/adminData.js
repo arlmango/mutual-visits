@@ -21,14 +21,16 @@ const PAGE = 200;
 
 async function filterOptions(user) {
   const db = getDb();
-  let departments = await db.collection('departments').find().sort({ code: 1 }).toArray();
+  const all = await db.collection('departments').find().sort({ code: 1 }).toArray();
+  let departments = all;
   if (!hasRole(user, 'admin')) {
     const scope = (await headScope(user)).map(String);
     departments = departments.filter((d) => scope.includes(String(d._id)));
   }
   const periods = await db.collection('periods').find().sort({ startDate: -1 }).toArray();
   const users = await db.collection('users').find({ roles: 'teacher' }, { projection: { fullName: 1 } }).sort({ fullName: 1 }).toArray();
-  return { departments, periods, users, years: [...new Set(periods.map((p) => p.academicYear))] };
+  // названия нужны все: руководитель видит и листы своих преподавателей о чужих кафедрах
+  return { departments, deptNames: new Map(all.map((d) => [String(d._id), d.name])), periods, users, years: [...new Set(periods.map((p) => p.academicYear))] };
 }
 
 const xlsxType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';

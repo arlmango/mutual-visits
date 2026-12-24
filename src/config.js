@@ -23,6 +23,7 @@ export const config = {
   iinEncKey: required('IIN_ENC_KEY', 'dev-only-iin-encryption-key'),
   iinHmacKey: required('IIN_HMAC_KEY', 'dev-only-iin-hmac-key'),
   sessionIdleHours: 8,
+  timeZone: env.TIME_ZONE || 'Asia/Almaty', // «сегодня», рабочие дни и показ времени
   trustProxy: env.TRUST_PROXY === '1',
 
   // demo — локальный вход выбором демо-пользователя; oidc — корпоративный IdP.

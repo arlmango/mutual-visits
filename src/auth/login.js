@@ -45,8 +45,10 @@ export async function loginWithClaims(req, { sub, email, name }) {
 }
 
 async function startSession(req, user, details) {
+  const { returnTo } = req.session;
   await new Promise((resolve, reject) => req.session.regenerate((e) => (e ? reject(e) : resolve())));
   req.session.userId = String(user._id); // сессия хранится как JSON
+  if (returnTo) req.session.returnTo = returnTo;
   req.user = user;
   await audit(req, 'login', { objectType: 'user', objectId: user._id, details });
 }

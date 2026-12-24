@@ -11,7 +11,7 @@
   <tbody>
   <% for (const a of items) { %>
     <tr>
-      <td><%= new Date(a.at).toISOString().replace('T', ' ').slice(0, 19) %></td>
+      <td><%= localDateTime(a.at) %></td>
       <td><%= a.userName ?? '—' %></td>
       <td><%= a.ip ?? '' %></td>
       <td><code><%= a.action %></code></td>

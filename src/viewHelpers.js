@@ -1,5 +1,6 @@
 // Помощники шаблонов: даты, инициалы, иконки, тексты формы. Возвращают строки без HTML, кроме icon().
 import { TRANSLATIONS } from './domain/formTemplate.js';
+import { localDay, localDateTime } from './localTime.js';
 
 const PATHS = {
   out: '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H10a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.500 4H14a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6z"/>',
@@ -17,10 +18,14 @@ const PATHS = {
 
 export const viewHelpers = {
   icon: (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${PATHS[name] ?? ''}</svg>`,
-  /** 15.12.2026 */
+  /** 15.12.2026 — дата без времени (день посещения, границы периода) */
   fd: (d) => (d ? new Date(d).toISOString().slice(0, 10).split('-').reverse().join('.') : ''),
-  /** 15.12.2026 14:05 (UTC, как и раньше) */
-  fdt: (d) => (d ? `${viewHelpers.fd(d)} ${new Date(d).toISOString().slice(11, 16)}` : ''),
+  /** 15.12.2026 — местный день момента времени (срок ответа) */
+  fdl: (d) => (d ? viewHelpers.fd(localDay(d)) : ''),
+  /** 15.12.2026 14:05 — местное время */
+  fdt: (d) => (d ? `${viewHelpers.fdl(d)} ${localDateTime(d).slice(11, 16)}` : ''),
+  localDay,
+  localDateTime,
   initials: (name) => String(name ?? '').replace(/\(.*\)/, '').trim().split(/\s+/).slice(0, 2).map((w) => w[0] ?? '').join('').toUpperCase(),
   formText: (lang) => TRANSLATIONS[lang] ?? TRANSLATIONS.ru,
 };

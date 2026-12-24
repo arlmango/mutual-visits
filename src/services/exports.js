@@ -10,6 +10,7 @@ import { computeAnalytics } from './analytics.js';
 import { renderForLang } from './documents.js';
 import { newDoc, toBuffer } from './pdf.js';
 import { publishedTemplate } from './sheets.js';
+import { localDay } from '../localTime.js';
 
 const d10 = (d) => (d ? new Date(d).toISOString().slice(0, 10) : '');
 
@@ -21,9 +22,13 @@ function sheetWithHeader(wb, name, header, rows) {
   return ws;
 }
 
-export async function registryRows(f, user, limit = 5000, skip = 0) {
-  const match = await buildMatch(f, user);
-  return getDb().collection('sheets').find(match).sort({ 'general.date': -1, number: -1 }).skip(skip).limit(limit).toArray();
+async function registryCursor(f, user) {
+  return getDb().collection('sheets').find(await buildMatch(f, user)).sort({ 'general.date': -1, number: -1 }).allowDiskUse();
+}
+
+/** limit = 0 — все листы: выгрузка не должна молча терять строки. */
+export async function registryRows(f, user, limit = 0, skip = 0) {
+  return (await registryCursor(f, user)).skip(skip).limit(limit).toArray();
 }
 
 export async function registryXlsx(f, user, lang) {
@@ -68,12 +73,17 @@ export async function analyticsXlsx(a, lang, tr) {
 /** ZIP подтверждённых листов по фильтру реестра на выбранном языке. */
 export async function zipSheets(f, user, lang, outStream) {
   // статус задаётся в запросе, а не фильтром после лимита — иначе старые подтверждённые листы выпадают
-  const rows = !f.status || f.status === 'confirmed' ? await registryRows({ ...f, status: 'confirmed' }, user, 500) : [];
+  const rows = !f.status || f.status === 'confirmed' ? await registryCursor({ ...f, status: 'confirmed' }, user) : [];
+  let count = 0;
   const zip = new ZipArchive({ zlib: { level: 6 } });
   zip.pipe(outStream);
-  for (const s of rows) zip.append(await renderForLang(s, lang), { name: `${s.number}-${lang}.pdf` });
+  for await (const s of rows) {
+    if (outStream.destroyed) return count; // скачивание отменили — дальше формировать незачем
+    zip.append(await renderForLang(s, lang), { name: `${s.number}-${lang}.pdf` });
+    count += 1;
+  }
   await zip.finalize();
-  return rows.length;
+  return count;
 }
 
 /** Общий отчёт: PDF-сводка + XLSX с данными по каждому листу и критерию (раздел 6.4). */
@@ -87,7 +97,7 @@ export async function buildReport(f, user, lang) {
   const line = (s, bold = false) => doc.font(bold ? 'B' : 'R').text(s, { width: 515 });
   doc.font('B').fontSize(14).text(t(lang, 'report_title'), { align: 'center' }).fontSize(9).moveDown();
   const range = f.dateFrom || f.dateTo ? `   ${f.dateFrom ? d10(f.dateFrom) : '…'} – ${f.dateTo ? d10(f.dateTo) : '…'}` : '';
-  line(`${t(lang, 'period')}: ${a.period ? `${a.period.academicYear} / ${a.period.semester}` : '—'}${range}`);
+  line(`${t(lang, 'period')}: ${a.periodLabel ?? (range ? '' : t(lang, 'all'))}${range}`);
   line(`${t(lang, 'total_visits')}: ${a.total}`, true);
   line(`${t(lang, 'coverage')}: ${a.coverage.covered}/${a.coverage.teachers}`);
   line(`${t(lang, 'pending_count')}: ${a.timing.pending}; ${t(lang, 'overdue_count')}: ${a.timing.overdue}; ${t(lang, 'avg_confirm_days')}: ${a.timing.avgConfirmDays ?? '—'}`);
@@ -97,18 +107,18 @@ export async function buildReport(f, user, lang) {
   for (const c of a.criteria) line(`${c.code} (${c.avg ?? '—'}; 0/1/2/3: ${c.dist.join('/')}) ${tr.criteria[c.code]}`);
   doc.moveDown().font('B').fontSize(11).text(t(lang, 'conclusions_dist')).fontSize(9);
   for (const [k, v] of Object.entries(a.conclusions)) line(`${k}: ${v} — ${tr.conclusions[k]}`);
-  doc.moveDown().font('B').fontSize(11).text(t(lang, 'plan')).fontSize(9);
+  doc.moveDown().font('B').fontSize(11).text(`${t(lang, 'plan')} (${a.planLabel})`).fontSize(9);
   for (const p of a.plan) line(`${p.name} (${L(p.department)}): ${t(lang, 'conducted')} ${p.conducted}/${p.normConduct}, ${t(lang, 'received')} ${p.received}/${p.normReceive}${p.done ? ' ✓' : ''}`);
   doc.moveDown().font('B').fontSize(11).text(t(lang, 'need_revisit')).fontSize(9);
   for (const r of a.revisit) line(`${r.number} ${d10(r.date)} — ${r.observedName} (${r.conclusion})`);
   if (!a.revisit.length) line('—');
-  const overdue = await registryRows({ ...f, status: 'overdue' }, user, 1000);
+  const overdue = await registryRows({ ...f, status: 'overdue' }, user);
   doc.moveDown().font('B').fontSize(11).text(t(lang, 'overdue_count')).fontSize(9);
-  for (const s of overdue) line(`${s.number} — ${s.observerName} → ${s.observedName}, ${t(lang, 'due')}: ${d10(s.dueAt)}`);
+  for (const s of overdue) line(`${s.number} — ${s.observerName} → ${s.observedName}, ${t(lang, 'due')}: ${s.dueAt ? localDay(s.dueAt) : ''}`);
   if (!overdue.length) line('—');
   const pdf = await toBuffer(doc);
 
-  const rows = await registryRows({ ...f, status: 'confirmed' }, user, 20000);
+  const rows = await registryRows({ ...f, status: 'confirmed' }, user);
   const wb = new ExcelJS.Workbook();
   sheetWithHeader(wb, 'sheets', [
     t(lang, 'number'), t(lang, 'date'), t(lang, 'observer'), t(lang, 'observed'), t(lang, 'lesson_type'), t(lang, 'lang'),

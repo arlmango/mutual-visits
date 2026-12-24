@@ -11,6 +11,7 @@ import { notify } from './notifications.js';
 import { putFile, readVerified, sha256 } from './files.js';
 import { getSettings, academicYearStart } from './settings.js';
 import { loadSheetFor, addHistory } from './sheets.js';
+import { today, localDay } from '../localTime.js';
 import { renderOriginal } from './documents.js';
 import { iinCrypto } from './iinCrypto.js';
 import { demoProvider } from './signature/demo.js';
@@ -30,10 +31,7 @@ const link = (id) => `/sheets/${id}`;
 
 export async function signingErrors(sheet) {
   const content = pickContent(sheet);
-  return validateForSigning(content, {
-    today: new Date(),
-    academicYearStart: await academicYearStart(content.general?.date ?? new Date()),
-  });
+  return validateForSigning(content, { today: today(), academicYearStart: await academicYearStart() });
 }
 
 /**
@@ -108,7 +106,7 @@ export async function signAsObserver(req, sheetIdRaw, input = {}) {
     {
       $set: {
         status: STATUS.PENDING, contentSha256, originalFileId: prep.fileId, originalSha256: prep.sha256,
-        submittedAt: now, dueAt: addBusinessDays(now, settings.responseDays, settings.holidays),
+        submittedAt: now, dueAt: addBusinessDays(now, settings.responseDays, settings.holidays, localDay),
         overdue: false, reminderSentAt: null, observedComment: null, updatedAt: now,
       },
     },
@@ -202,18 +200,17 @@ export async function confirm(req, sheetIdRaw, input = {}) {
   // originalFileId в условии: отзыв и новая подпись во время проверки меняют оригинал
   const updated = await db.collection('sheets').findOneAndUpdate(
     { _id: sheet._id, observedId: req.user._id, status: STATUS.PENDING, revision: sheet.revision, originalFileId: sheet.originalFileId },
-    { $set: { status: STATUS.CONFIRMED, confirmedAt: now, observedComment: comment, overdue: false, updatedAt: now } },
+    { $set: { status: STATUS.CONFIRMED, containerFileId, confirmedAt: now, observedComment: comment, overdue: false, updatedAt: now } },
     { returnDocument: 'after' },
   );
   if (!updated) throw new AppError(409, 'err_stale');
   const commentSha256 = comment ? sha256(Buffer.from(comment)) : null;
-  await db.collection('sheets').updateOne({ _id: sheet._id }, { $set: { containerFileId } });
   await db.collection('signatures').insertOne(signatureDoc(req, sheet, 'observed', sheet.revision, docSha, v, { cmsFileId, demoSigner: v.signer ?? null, commentSha256 }));
   await addHistory(sheet._id, STATUS.PENDING, STATUS.CONFIRMED, req.user._id, comment);
   await audit(req, 'sheet_sign', { objectType: 'sheet', objectId: sheet._id, details: { role: 'observed', certSerial: v.cert.serial, mode: v.provider.mode } });
   await audit(req, 'sheet_confirm', { objectType: 'sheet', objectId: sheet._id, details: { number: sheet.number } });
   await notify(sheet.observerId, 'confirmed', { sheetId: sheet._id, params: { number: sheet.number }, link: link(sheet._id) });
-  return { ...updated, containerFileId };
+  return updated;
 }
 
 /** Публичная проверка по QR (без входа): номер, подписанты, время, результат. */

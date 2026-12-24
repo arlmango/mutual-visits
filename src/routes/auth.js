@@ -20,6 +20,13 @@ export function safeBack(v) {
   return /^\/(?![/\\])[^\\\u0000-\u001f]*$/.test(s) ? s : '/';
 }
 
+/** Страница, с которой отправили на вход, иначе главная. */
+function landing(req) {
+  const { returnTo } = req.session;
+  delete req.session.returnTo;
+  return safeBack(returnTo);
+}
+
 function getOidcConfig() {
   const o = config.oidc;
   if (!o.issuer || !o.clientId || !o.redirectUri) throw new Error('OIDC не настроен (OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_REDIRECT_URI)');
@@ -66,7 +73,7 @@ r.post('/auth/ecp', async (req, res) => {
     if (e instanceof AppError) return fail(e.code);
     throw e;
   }
-  return res.redirect('/');
+  return res.redirect(landing(req));
 });
 
 r.post('/auth/demo', async (req, res) => {
@@ -88,7 +95,7 @@ r.post('/auth/demo', async (req, res) => {
     if (e instanceof AppError) return res.redirect(`/login?error=${e.code}`);
     throw e;
   }
-  res.redirect('/');
+  res.redirect(landing(req));
 });
 
 r.get('/auth/oidc/login', async (req, res) => {
@@ -134,7 +141,7 @@ r.get('/auth/oidc/callback', async (req, res) => {
     throw e;
   }
   req.session.idToken = tokens.id_token;
-  res.redirect('/');
+  res.redirect(landing(req));
 });
 
 r.post('/logout', async (req, res) => {
@@ -144,11 +151,15 @@ r.post('/logout', async (req, res) => {
   res.clearCookie('mv.sid');
   if (config.authMode === 'oidc') {
     // RP-initiated logout: завершаем сессию и в IdP.
-    const cfg = await getOidcConfig();
-    const url = oidc.buildEndSessionUrl(cfg, {
-      id_token_hint: idToken, post_logout_redirect_uri: config.oidc.postLogoutRedirectUri ?? `${config.baseUrl}/login`,
-    });
-    return res.redirect(url.href);
+    try {
+      const cfg = await getOidcConfig();
+      const url = oidc.buildEndSessionUrl(cfg, {
+        id_token_hint: idToken, post_logout_redirect_uri: config.oidc.postLogoutRedirectUri ?? `${config.baseUrl}/login`,
+      });
+      return res.redirect(url.href);
+    } catch (e) {
+      console.error('[oidc]', e.message); // IdP недоступен: своя сессия уже завершена
+    }
   }
   res.redirect('/login');
 });

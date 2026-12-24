@@ -26,6 +26,14 @@
   document.querySelectorAll('form[data-confirm]').forEach((f) => {
     f.addEventListener('submit', (e) => { e.preventDefault(); ask(f.dataset, () => f.submit()); });
   });
+  // Двойной щелчок не должен создавать два листа или подписывать дважды
+  document.addEventListener('submit', (e) => {
+    const f = e.target;
+    if (e.defaultPrevented || f.method !== 'post') return;
+    if (f.dataset.sent) e.preventDefault();
+    f.dataset.sent = '1';
+  });
+  window.addEventListener('pageshow', () => document.querySelectorAll('form[data-sent]').forEach((f) => delete f.dataset.sent)); // «Назад» в браузере
   document.querySelectorAll('select[data-autosubmit]').forEach((s) => {
     s.addEventListener('change', async () => {
       await window.saveDraftNow?.(); // смена языка перезагружает страницу

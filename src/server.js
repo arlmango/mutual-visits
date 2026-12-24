@@ -6,6 +6,7 @@ import { ensureSchema, DEFAULT_SETTINGS } from './db/schema.js';
 import { initialTemplateDoc } from './domain/formTemplate.js';
 import { createApp } from './app.js';
 import { startScheduler } from './services/scheduler.js';
+import { failInterruptedReports } from './services/reports.js';
 
 const { _id: _unused, ...settingsDefaults } = DEFAULT_SETTINGS;
 
@@ -21,6 +22,7 @@ export async function bootstrap() {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   await bootstrap();
+  await failInterruptedReports();
   const app = createApp();
   startScheduler();
   app.listen(config.port, config.host, () => {

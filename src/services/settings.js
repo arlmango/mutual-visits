@@ -1,5 +1,6 @@
 import { getDb } from '../db/client.js';
 import { DEFAULT_SETTINGS } from '../db/schema.js';
+import { today } from '../localTime.js';
 
 export async function getSettings() {
   const s = await getDb().collection('settings').findOne({ _id: 'global' });
@@ -16,13 +17,13 @@ export function emailDomainAllowed(email, settings) {
 }
 
 /** Учебный период, в который попадает дата. */
-export async function periodForDate(d = new Date()) {
+export async function periodForDate(d = today()) {
   return getDb().collection('periods').findOne({ startDate: { $lte: d }, endDate: { $gte: d } });
 }
 
-/** Начало учебного года, содержащего дату (минимальная дата начала его семестров). */
-export async function academicYearStart(d = new Date()) {
-  const p = await periodForDate(d);
+/** Начало текущего учебного года. В каникулы между семестрами текущим остаётся последний начавшийся. */
+export async function academicYearStart(d = today()) {
+  const p = await getDb().collection('periods').find({ startDate: { $lte: d } }).sort({ startDate: -1 }).limit(1).next();
   if (!p) return null;
   const first = await getDb().collection('periods').find({ academicYear: p.academicYear }).sort({ startDate: 1 }).limit(1).next();
   return first?.startDate ?? null;

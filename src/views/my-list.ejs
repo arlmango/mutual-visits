@@ -24,7 +24,7 @@
       <td data-label="<%= t('number') %>"><a href="/sheets/<%= s._id %>" class="num"><%= s.number %></a></td>
       <td data-label="<%= t('date') %>" class="num"><%= fd(s.general && s.general.date) || '—' %></td>
       <td data-label="<%= t('status') %>"><span class="st st-<%= s.status %>"><%= t('st_' + s.status) %></span><% if (s.overdue) { %> <span class="st st-overdue"><%= t('overdue') %></span><% } %></td>
-      <td data-label="<%= t('due') %>" class="num <%= s.status === 'pending' ? '' : 'nil' %>"><%= s.status === 'pending' ? fd(s.dueAt) : '' %></td>
+      <td data-label="<%= t('due') %>" class="num <%= s.status === 'pending' ? '' : 'nil' %>"><%= s.status === 'pending' ? fdl(s.dueAt) : '' %></td>
       <td data-label="<%= t('lang') %>"><%= s.lang.toUpperCase() %></td>
       <td class="end"><a class="btn small" href="/sheets/<%= s._id %>"><%= t('open') %></a></td>
     </tr>

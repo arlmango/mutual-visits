@@ -25,8 +25,8 @@ export async function renderOriginal(sheet) {
 export async function renderForLang(sheet, lang) {
   const db = getDb();
   const kind = lang === sheet.lang ? 'print' : 'translation';
-  const cacheable = sheet.status === STATUS.CONFIRMED;
-  if (cacheable) {
+  const confirmed = sheet.status === STATUS.CONFIRMED;
+  if (confirmed) {
     const f = await db.collection('storage.files').findOne({ 'metadata.sheetId': sheet._id, 'metadata.kind': kind, 'metadata.lang': lang });
     if (f) return (await readVerified(f._id)).buffer;
   }
@@ -37,7 +37,8 @@ export async function renderForLang(sheet, lang) {
     sheet, tr: tpl.translations[lang], lang, observedName: sheet.observedName,
     variant: kind, signatures, verifyUrl: verifyUrl(sheet), legal,
   });
-  if (cacheable) {
+  // без второй подписи (запрос пришёлся на момент подтверждения) сохранять нельзя: копия отдаётся всегда
+  if (confirmed && signatures.length === 2) {
     await putFile(buf, `${sheet.number}-${lang}-${kind}.pdf`, { sheetId: sheet._id, kind, lang, contentType: 'application/pdf' });
   }
   return buf;

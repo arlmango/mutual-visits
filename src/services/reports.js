@@ -6,6 +6,12 @@ import { putFile } from './files.js';
 import { notify } from './notifications.js';
 import { audit } from './audit.js';
 import { filterToQuery } from './filters.js';
+import { localDay } from '../localTime.js';
+
+/** При старте: отчёты, прерванные остановкой сервера, уже никто не доделает. */
+export async function failInterruptedReports() {
+  await getDb().collection('reports').updateMany({ status: 'pending' }, { $set: { status: 'failed', error: 'Сервер был перезапущен' } });
+}
 
 export async function startReport(req, f, lang) {
   const db = getDb();
@@ -20,16 +26,18 @@ export async function startReport(req, f, lang) {
     const started = Date.now();
     try {
       const { pdf, xlsx, summary } = await buildReport(f, user, lang);
-      const stamp = new Date().toISOString().slice(0, 10);
+      const stamp = localDay();
       const p = await putFile(pdf, `report-${stamp}-${lang}.pdf`, { reportId: insertedId, kind: 'report', lang, contentType: 'application/pdf' });
       const x = await putFile(xlsx, `report-${stamp}-${lang}.xlsx`, { reportId: insertedId, kind: 'report', lang });
       await db.collection('reports').updateOne({ _id: insertedId }, {
         $set: { status: 'ready', pdfFileId: p.fileId, xlsxFileId: x.fileId, summary, durationMs: Date.now() - started, finishedAt: new Date() },
       });
-      await notify(user._id, 'report_ready', { params: {}, link: '/admin/reports' });
     } catch (err) {
+      console.error('[report]', err);
       await db.collection('reports').updateOne({ _id: insertedId }, { $set: { status: 'failed', error: String(err.message).slice(0, 500) } });
+      return;
     }
-  })();
+    await notify(user._id, 'report_ready', { params: {}, link: '/admin/reports' });
+  })().catch((err) => console.error('[report]', err)); // необработанная ошибка в фоне остановила бы сервер
   return { id: insertedId, job };
 }

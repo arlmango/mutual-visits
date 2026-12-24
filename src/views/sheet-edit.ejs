@@ -30,7 +30,7 @@
     <legend><%= tr.sections.S1 %></legend>
     <div class="grid2">
       <label><%= tr.fields.teacher %><input value="<%= sheet.observedName %>" disabled></label>
-      <label><%= tr.fields.date %><input type="date" name="general[date]" value="<%= d10(g.date) %>" max="<%= new Date().toISOString().slice(0,10) %>" data-field="general.date"></label>
+      <label><%= tr.fields.date %><input type="date" name="general[date]" value="<%= d10(g.date) %>" max="<%= localDay() %>" data-field="general.date"></label>
       <label><%= tr.fields.discipline %><input name="general[discipline]" value="<%= g.discipline %>" maxlength="300" list="dl-disciplines" data-field="general.discipline"></label>
       <label><%= tr.fields.group %><input name="general[group]" value="<%= g.group %>" maxlength="300" list="dl-groups" data-field="general.group"></label>
       <label><%= tr.fields.enrolled %><input type="number" min="0" max="10000" name="general[enrolled]" value="<%= g.enrolled ?? '' %>" data-field="general.enrolled"></label>

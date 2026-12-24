@@ -24,7 +24,7 @@
   <div class="kpi"><span class="muted"><%= t('pending_count') %></span><b><%= a.timing.pending %></b></div>
   <div class="kpi <%= a.timing.overdue ? 'bad' : '' %>"><span class="muted"><%= t('overdue_count') %></span><b><%= a.timing.overdue %></b></div>
   <div class="kpi"><span class="muted"><%= t('avg_confirm_days') %></span><b><%= a.timing.avgConfirmDays ?? '—' %></b></div>
-  <div class="kpi"><span class="muted"><%= t('period') %></span><b><%= a.period ? a.period.academicYear + ' / ' + a.period.semester : '—' %></b></div>
+  <div class="kpi"><span class="muted"><%= t('period') %></span><b><%= a.periodLabel ?? (f.dateFrom || f.dateTo ? (fd(f.dateFrom) || '…') + ' – ' + (fd(f.dateTo) || '…') : t('all')) %></b></div>
 </div>
 <div class="charts">
   <% chart('c-month', t('visits_by_month'), { type: 'bar', labels: a.byMonth.map((x) => x._id), datasets: [{ label: t('total_visits'), data: a.byMonth.map((x) => x.n) }] }); %>
@@ -40,7 +40,7 @@
 </div>
 
 <section class="card">
-  <h2><%= t('plan') %></h2>
+  <h2><%= t('plan') %> <small class="muted"><%= a.planLabel %></small></h2>
   <div class="table-wrap"><table class="table compact">
     <thead><tr><th><%= t('full_name') %></th><th><%= t('department') %></th><th><%= t('conducted') %></th><th><%= t('received') %></th><th><%= t('norm') %></th><th></th></tr></thead>
     <tbody><% for (const p of a.plan) { %><tr><td><%= p.name %></td><td><%= L(p.department) %></td><td><%= p.conducted %></td><td><%= p.received %></td><td><%= p.normConduct %> / <%= p.normReceive %></td><td><%= p.done ? '✓' : '' %></td></tr><% } %></tbody>
