@@ -6,6 +6,7 @@ import { requireAuth, requireRole } from '../auth/middleware.js';
 import { AppError } from '../errors.js';
 import { LANGS } from '../domain/formTemplate.js';
 import { isOverdue } from '../domain/workflow.js';
+import { rt } from '../domain/reportTexts.js';
 import { parseFilter, filterToQuery, buildMatch } from '../services/filters.js';
 import { computeAnalytics } from '../services/analytics.js';
 import { registryRows, registryXlsx, analyticsXlsx, zipSheets } from '../services/exports.js';
@@ -63,7 +64,7 @@ r.get('/admin/analytics', staff, async (req, res) => {
   const f = parseFilter(req.query);
   const a = await computeAnalytics(f, req.user);
   const tpl = await publishedTemplate();
-  res.render('admin/analytics', { f, a, tr: tpl.translations[res.locals.lang], qs: filterToQuery(f), ...(await filterOptions(req.user)) });
+  res.render('admin/analytics', { f, a, rt: (k) => rt(res.locals.lang, k), tr: tpl.translations[res.locals.lang], qs: filterToQuery(f), ...(await filterOptions(req.user)) });
 });
 
 r.get('/admin/analytics/export.xlsx', staff, async (req, res) => {
@@ -95,6 +96,7 @@ r.get('/admin/reports/:id/:kind', staff, async (req, res) => {
   const fileId = req.params.kind === 'pdf' ? rep.pdfFileId : req.params.kind === 'xlsx' ? rep.xlsxFileId : null;
   if (!fileId) throw new AppError(404, 'err_not_found');
   const { buffer, info } = await readVerified(fileId);
+  await audit(req, 'report_download', { objectType: 'report', objectId: rep._id, details: { kind: req.params.kind } });
   res.set('Content-Type', req.params.kind === 'pdf' ? 'application/pdf' : xlsxType)
     .set('Content-Disposition', `attachment; filename="${info.filename}"`).send(buffer);
 });

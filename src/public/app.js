@@ -2,6 +2,9 @@
 (function () {
   const csrf = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
 
+  // Отчёт готовится в фоне: страница обновляется сама, пока он не готов
+  if (document.querySelector('[data-pending]')) setTimeout(() => location.reload(), 2000);
+
   // Подтверждение опасных действий
   // своё окно подтверждения вместо window.confirm
   function ask(d, onOk) {
@@ -55,6 +58,8 @@
   const id = form.dataset.sheetId;
   let dirty = false;
   let saving = null;
+  let revision = Number(form.dataset.revision);
+  let stale = false; // лист изменён в другой вкладке: эта больше не сохраняет
 
   /** FormData с именами вида a[b][c] / a[] → вложенный объект. */
   function serialize() {
@@ -98,17 +103,19 @@
     return saving;
   }
   async function send() {
-    if (!dirty) return undefined;
+    if (!dirty || stale) return undefined;
     dirty = false;
     statusEl.textContent = form.dataset.msgPending;
     return fetch(`/api/sheets/${id}`, {
       keepalive: true, // дозаписать при закрытии вкладки
       method: 'PUT',
       headers: { 'content-type': 'application/json', 'x-csrf-token': csrf, accept: 'application/json' },
-      body: JSON.stringify(serialize()),
+      body: JSON.stringify({ ...serialize(), revision }),
     }).then(async (r) => {
       const body = await r.json().catch(() => ({}));
+      stale = r.status === 409;
       if (!r.ok) throw new Error(body.message || r.status);
+      revision = body.revision;
       statusEl.textContent = `${form.dataset.msgOk} · ${new Date().toLocaleTimeString()}`;
       statusEl.classList.remove('err');
     }).catch((e) => {
@@ -145,7 +152,7 @@
   // Не реже раза в 30 секунд.
   setInterval(save, 30000);
   form.addEventListener('submit', (e) => e.preventDefault());
-  window.addEventListener('beforeunload', (e) => { if (dirty) { save(); e.preventDefault(); } });
+  window.addEventListener('beforeunload', (e) => { if (dirty && !stale) { save(); e.preventDefault(); } });
 
   document.querySelectorAll('[data-save-first]').forEach((a) => a.addEventListener('click', async (e) => {
     e.preventDefault();

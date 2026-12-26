@@ -4,12 +4,13 @@
 // Контейнер — JSON с HMAC для контроля целостности внутри приложения.
 import crypto from 'node:crypto';
 import { config } from '../../config.js';
+import { DEV_SECRETS } from '../../devSecrets.js';
 
 export const DEMO_KEYS = ['own', 'other_iin', 'revoked', 'expired'];
 const WARNING = 'DEMO SIGNATURE CONTAINER — не CMS/CAdES, без юридической силы / no legal force';
 
-function mac(parts) {
-  return crypto.createHmac('sha256', config.sessionSecret).update(parts.join('|')).digest('hex');
+function mac(parts, key = config.sessionSecret) {
+  return crypto.createHmac('sha256', key).update(parts.join('|')).digest('hex');
 }
 
 export const demoProvider = {
@@ -56,7 +57,10 @@ export const demoProvider = {
     try {
       const c = JSON.parse(buffer.toString('utf8'));
       if (c.documentSha256 !== docSha256) return false;
-      return c.signers.every((s) => s.mac === mac([docSha256, s.role, s.certSerial, s.signedAt]));
+      // листы, подписанные до появления своего секрета (npm run secrets), проверяются прежним:
+      // демо-контейнер всё равно без юридической силы и лишь показывает контроль целостности
+      return c.signers.every((s) => [config.sessionSecret, DEV_SECRETS.SESSION_SECRET]
+        .some((key) => s.mac === mac([docSha256, s.role, s.certSerial, s.signedAt], key)));
     } catch {
       return false;
     }

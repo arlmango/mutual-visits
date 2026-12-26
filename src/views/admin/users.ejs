@@ -18,7 +18,9 @@
       <td><% for (const r of roles) { %><label class="opt"><input type="checkbox" form="<%= fid %>" name="roles" value="<%= r %>" <%= u.roles.includes(r) ? 'checked' : '' %>> <%= t('role_' + r) %></label><% } %></td>
       <td class="end"><form method="post" action="/admin/users/<%= u._id %>" id="<%= fid %>"><input type="hidden" name="_csrf" value="<%= csrf %>">
         <label class="opt"><input type="checkbox" name="active" <%= u.active ? 'checked' : '' %>> <%= t('active') %></label>
-        <button class="btn small"><%= t('save') %></button></form></td>
+        <button class="btn small"><%= t('save') %></button></form>
+        <% if (u.iinMasked) { %><form method="post" action="/admin/users/<%= u._id %>/iin-reset" data-confirm="<%= t('iin_reset_q') %>" data-confirm-text="<%= t('iin_reset_text') %>" data-confirm-ok="<%= t('iin_reset') %>" data-confirm-cancel="<%= t('cancel') %>" data-confirm-kind="danger"><input type="hidden" name="_csrf" value="<%= csrf %>">
+        <button class="btn small ghost"><%= t('iin_reset') %></button></form><% } %></td>
     </tr>
   <% } %>
   </tbody>

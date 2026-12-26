@@ -180,7 +180,7 @@ async function renderStamps(doc, o, f, lang) {
       `${t(lang, 'iin')}: ${s.certIinMasked ?? ''}`,
       `${t(lang, 'cert_serial')}: ${s.certSerial}`,
       `${t(lang, 'signed_at')}: ${fmtDateTime(s.tspTime ?? s.signedAt)}`,
-      s.legal ? 'CMS / CAdES + TSP, OCSP: ' + (s.ocsp ?? '') : t(lang, 'demo_badge'),
+      s.legal ? `CMS / CAdES + TSP${s.ocsp ? `, OCSP: ${s.ocsp}` : ''}` : t(lang, 'demo_badge'),
     ];
     doc.rect(x, y0, bw, 92).lineWidth(1).strokeColor(s.legal ? '#1d4ed8' : '#b45309').stroke();
     let y = y0 + 5;

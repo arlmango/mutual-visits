@@ -60,7 +60,7 @@ export async function prepareObserverSigning(req, sheetIdRaw) {
   return { sheet, buffer, sha256: hash, fileId, revision: sheet.revision };
 }
 
-async function verifySignature(req, role, docBuffer, docSha256, input, sheet) {
+async function verifySignature(req, role, docBuffer, docSha256, input, sheet, notSameAs = null) {
   const p = provider();
   const res = await p.verify({
     role, docBuffer, docSha256, user: req.user,
@@ -68,12 +68,15 @@ async function verifySignature(req, role, docBuffer, docSha256, input, sheet) {
   });
   let error = res.ok ? null : res.error;
   if (!error && (!req.user.iinHash || res.cert.iinHash !== req.user.iinHash)) error = 'iin_mismatch';
+  if (!error && notSameAs && res.cert.iinHash === notSameAs) error = 'same_person';
   if (error) {
     await audit(req, 'sheet_sign_rejected', {
       objectType: 'sheet', objectId: sheet._id, details: { role, reason: error, certSerial: res.cert?.serial ?? null },
     });
     throw new AppError(422, `sigerr_${error}`);
   }
+  // подпись доказала владение ключом: дальше ИИН профиля меняет только администратор
+  if (p.legal && !req.user.iinVerified) await getDb().collection('users').updateOne({ _id: req.user._id }, { $set: { iinVerified: true } });
   return { ...res, provider: p };
 }
 
@@ -174,13 +177,14 @@ export async function prepareConfirmSigning(req, sheetIdRaw) {
 export async function confirm(req, sheetIdRaw, input = {}) {
   const { sheet, buffer, sha256: docSha } = await prepareConfirmSigning(req, sheetIdRaw);
   const comment = String(input.comment ?? '').trim().slice(0, 2000) || null;
-  const v = await verifySignature(req, 'observed', buffer, docSha, input, sheet);
   const db = getDb();
+  const observerSig = await db.collection('signatures').findOne({ sheetId: sheet._id, role: 'observer', status: 'valid' });
+  // два профиля одного человека не должны дать лист, подписанный им с обеих сторон
+  const v = await verifySignature(req, 'observed', buffer, docSha, input, sheet, observerSig?.certIinHash);
   const now = new Date();
   // Всё, что может не получиться, делается до смены статуса: подтверждённый лист
   // не должен остаться без подписи посещённого и без контейнера.
-  const observerSig = await db.collection('signatures').findOne({ sheetId: sheet._id, role: 'observer', status: 'valid' });
-  // подпись наблюдателя сделана в другом режиме (сменили SIGNATURE_MODE) — объединять нечего
+  // Подпись наблюдателя сделана в другом режиме (сменили SIGNATURE_MODE) — объединять нечего
   if (!observerSig || observerSig.mode !== v.provider.mode) throw new AppError(409, 'err_sig_mode');
   let container;
   let containerName;

@@ -45,11 +45,11 @@
         </form>
       <% } %>
     </div>
-    <details class="first-login">
+    <details class="first-login" <%= code === 'err_domain' ? 'open' : '' %>>
       <summary><%= t('demo_first_login') %></summary>
       <form method="post" action="/auth/demo" class="form-grid">
         <input type="hidden" name="_csrf" value="<%= csrf %>">
-        <label><%= t('email') %> <input type="email" name="email" required maxlength="254" placeholder="new.teacher@example.edu.kz"></label>
+        <label><%= t('email') %> <input type="email" name="email" required maxlength="254" placeholder="<%= 'teacher1' + domains.split(', ')[0] %>"><small class="muted"><%= t('email_domain_hint', { domains }) %></small></label>
         <label><%= t('full_name') %> <input name="fullName" maxlength="300"></label>
         <button class="btn"><%= t('login') %></button>
       </form>

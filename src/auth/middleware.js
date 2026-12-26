@@ -7,14 +7,24 @@ import { AppError } from '../errors.js';
 import { unreadCount } from '../services/notifications.js';
 import { config } from '../config.js';
 
+const ANON_SESSION_MS = 30 * 60_000; // гостевые сессии нужны только для CSRF-токена страницы входа
+
 export async function loadUser(req, res, next) {
-  const uid = req.session?.userId;
+  let uid = req.session?.userId;
+  if (uid) {
+    req.session.loginAt ??= Date.now(); // сессии, начатые до появления этого поля
+    if (Date.now() - req.session.loginAt > config.sessionMaxHours * 3600_000) {
+      uid = null;
+      await new Promise((resolve, reject) => req.session.regenerate((e) => (e ? reject(e) : resolve())));
+    }
+  }
   if (uid && ObjectId.isValid(uid)) {
     const user = await getDb().collection('users').findOne({ _id: new ObjectId(String(uid)) });
     if (user?.active) req.user = user;
     // regenerate, а не destroy: следующим обработчикам нужна живая (пустая) сессия
     else await new Promise((resolve, reject) => req.session.regenerate((e) => (e ? reject(e) : resolve())));
   }
+  if (!req.user && req.session) req.session.cookie.maxAge = ANON_SESSION_MS;
   const lang = req.user?.uiLang ?? req.session?.lang ?? 'ru';
   res.locals.lang = LANGS.includes(lang) ? lang : 'ru';
   res.locals.t = (k, p) => t(res.locals.lang, k, p);
@@ -49,8 +59,9 @@ export function csrf(req, res, next) {
 
 export function requireAuth(req, res, next) {
   if (req.user) return next();
-  if (req.path.startsWith('/api/')) return next(new AppError(401, 'err_forbidden'));
-  if (req.method === 'GET' && req.path !== '/') req.session.returnTo = req.originalUrl; // ссылка из письма откроется после входа
+  // originalUrl: внутри r.use('/profile', …) req.path уже обрезан до «/»
+  if (req.originalUrl.startsWith('/api/')) return next(new AppError(401, 'err_forbidden'));
+  if (req.method === 'GET' && req.originalUrl !== '/') req.session.returnTo = req.originalUrl; // ссылка из письма откроется после входа
   res.redirect('/login');
 }
 

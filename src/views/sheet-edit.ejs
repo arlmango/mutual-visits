@@ -24,7 +24,7 @@
   <ol><% for (let i = 1; i <= 9; i++) { %><li><a href="#S<%= i %>" data-toc="S<%= i %>"><span class="dot"><%= i %></span><span><%= tr.sections['S' + i].replace(/^\d+\.\s*/, '') %></span></a></li><% } %></ol>
 </nav>
 <div>
-<form id="sheet-form" class="sheet-form" data-sheet-id="<%= sheet._id %>"
+<form id="sheet-form" class="sheet-form" data-sheet-id="<%= sheet._id %>" data-revision="<%= sheet.revision %>"
       data-msg-ok="<%= t('autosave_ok') %>" data-msg-err="<%= t('autosave_err') %>" data-msg-pending="<%= t('autosave_pending') %>">
   <fieldset id="S1">
     <legend><%= tr.sections.S1 %></legend>

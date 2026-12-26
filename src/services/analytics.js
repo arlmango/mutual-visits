@@ -12,6 +12,12 @@ const toMap = (arr) => Object.fromEntries(arr.map((x) => [x._id ?? '—', x.n]))
 
 const sumBy = (arr, fn) => arr.reduce((a, x) => a + fn(x), 0);
 
+/** Самые частые записи наблюдателей в разделе 7 или 8 листа. */
+const topTexts = (field) => [
+  { $unwind: `$${field}` }, { $project: { text: { $trim: { input: `$${field}` } } } }, { $match: { text: { $ne: '' } } },
+  { $group: { _id: '$text', n: { $sum: 1 } } }, { $sort: { n: -1, _id: 1 } }, { $limit: 6 },
+];
+
 async function planPeriods(f) {
   const chosen = !!(f.periodId || f.academicYear || f.semester);
   if (!chosen) {
@@ -36,6 +42,15 @@ export async function computeAnalytics(f, user) {
         byMonth: [{ $group: { _id: { $dateToString: { format: '%Y-%m', date: '$general.date' } }, n: { $sum: 1 } } }, { $sort: { _id: 1 } }],
         byDept: [{ $group: { _id: '$departmentId', n: { $sum: 1 } } }],
         conclusions: [{ $group: { _id: '$conclusion', n: { $sum: 1 } } }],
+        lessonTypes: [{ $group: { _id: '$general.lessonType', n: { $sum: 1 } } }],
+        visitTypes: [{ $group: { _id: '$purpose.visitType', n: { $sum: 1 } } }],
+        strengths: topTexts('strengths'),
+        recommendations: topTexts('recommendations'),
+        best: [
+          { $match: { conclusion: 'C1' } },
+          { $project: { name: '$observedName', discipline: '$general.discipline', topic: '$general.topic', date: '$general.date', avg: { $avg: { $map: { input: { $objectToArray: '$scores' }, in: '$$this.v' } } } } },
+          { $sort: { avg: -1, date: -1 } }, { $limit: 3 },
+        ],
         engagement: [{ $group: { _id: '$engagement.level', n: { $sum: 1 } } }],
         activities: [{ $unwind: '$engagement.activities' }, { $group: { _id: '$engagement.activities', n: { $sum: 1 } } }],
         practice: [{ $unwind: '$practice' }, { $group: { _id: '$practice', n: { $sum: 1 } } }],
@@ -130,6 +145,11 @@ export async function computeAnalytics(f, user) {
     byMonth: facets.byMonth,
     byDept,
     conclusions: Object.fromEntries(STRUCTURE.conclusions.map((c) => [c, toMap(facets.conclusions)[c] ?? 0])),
+    lessonTypes: Object.fromEntries(STRUCTURE.lessonTypes.map((c) => [c, toMap(facets.lessonTypes)[c] ?? 0])),
+    visitTypes: Object.fromEntries(STRUCTURE.visitTypes.map((c) => [c, toMap(facets.visitTypes)[c] ?? 0])),
+    strengths: facets.strengths.map((x) => ({ text: x._id, n: x.n })),
+    recommendations: facets.recommendations.map((x) => ({ text: x._id, n: x.n })),
+    best: facets.best,
     engagement: Object.fromEntries(STRUCTURE.engagementLevels.map((c) => [c, toMap(facets.engagement)[c] ?? 0])),
     activities: Object.fromEntries(STRUCTURE.activities.map((c) => [c, toMap(facets.activities)[c] ?? 0])),
     practice: Object.fromEntries(STRUCTURE.practiceElements.map((c) => [c, toMap(facets.practice)[c] ?? 0])),

@@ -8,6 +8,25 @@
     <dt><%= t('email') %></dt><dd><%= user.email %></dd>
     <dt><%= t('roles') %></dt><dd><% for (const r of user.roles) { %><span class="pill"><%= t('role_' + r) %></span> <% } %></dd>
   </dl>
+  <% const byKey = signatureMode === 'ncanode'; %>
+  <% if (byKey) { %>
+    <% if (linked) { %><p class="alert ok"><%= t('ecp_linked') %></p><% } %>
+    <% if (ecpError) { %><p class="alert error"><%= ecpError %></p><% } %>
+    <% if (errors.includes('iin')) { %><p class="alert error"><%= t('ecp_link_need') %></p><% } %>
+    <% if (user.iinVerified) { %><p class="small muted"><%= t('iin_current') %>: <%= user.iinMasked %>. <%= t('iin_locked') %></p><% } else { %>
+    <form method="post" action="/profile/ecp" id="sign-form" class="ecp-link">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <input type="hidden" name="cms" id="cms-field">
+      <button type="button" class="btn <%= user.iinMasked ? '' : 'primary' %>" id="ncalayer-btn" data-login data-sign-data="/profile/ecp/challenge"
+        data-t-preparing="<%= t('ncl_preparing_link') %>" data-t-wait-key="<%= t('ncl_wait_key') %>" data-t-sending="<%= t('ncl_sending') %>"
+        data-t-not-running="<%= t('ncl_not_running') %>" data-t-closed="<%= t('ncl_closed') %>"
+        data-t-cancelled="<%= t('ncl_cancelled') %>" data-t-error="<%= t('ncl_error') %>"><%= t(user.iinMasked ? 'ecp_relink' : 'ecp_link') %></button>
+      <p class="small ncl-status" id="ncalayer-status" role="status" aria-live="polite"></p>
+      <p class="small muted"><%= t('ecp_link_hint') %><% if (user.iinMasked) { %> <%= t('iin_current') %>: <%= user.iinMasked %><% } %></p>
+    </form>
+    <script src="/static/ncalayer.js"></script>
+    <% } %>
+  <% } %>
   <form method="post" action="/profile" class="form-grid">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <label class="<%= errors.includes('department') ? 'invalid' : '' %>"><%= t('school_dept') %>
@@ -21,11 +40,16 @@
     <label class="<%= errors.includes('position') ? 'invalid' : '' %>"><%= t('position') %>
       <input name="position" value="<%= user.position ?? '' %>" maxlength="200" required>
     </label>
+    <% if (errors.includes('iin_locked')) { %><p class="alert error"><%= t('err_iin_locked') %></p><% } %>
+    <% if (!user.iinVerified) { %>
+    <% if (byKey) { %><details><summary class="small"><%= t('iin_manual') %></summary><% } %>
     <label class="<%= errors.includes('iin') ? 'invalid' : '' %>"><%= t('iin') %>
       <input name="iin" inputmode="numeric" pattern="\d{12}" maxlength="12" autocomplete="off" placeholder="<%= user.iinMasked ?? '' %>">
       <small class="muted"><%= t('iin_hint') %><% if (user.iinMasked) { %> <%= t('iin_current') %>: <%= user.iinMasked %><% } %></small>
       <% if (errors.includes('iin')) { %><small class="err"><%= t('iin_invalid') %></small><% } %>
     </label>
+    <% if (byKey) { %></details><% } %>
+    <% } %>
     <label><%= t('ui_language') %>
       <select name="uiLang"><% for (const l of ['ru','kz','en']) { %><option value="<%= l %>" <%= lang === l ? 'selected' : '' %>><%= l.toUpperCase() %></option><% } %></select>
     </label>

@@ -6,7 +6,7 @@ export const AUDIT_ACTIONS = [
   'sheet_create', 'sheet_update', 'sheet_lang_change', 'sheet_delete',
   'sheet_sign', 'sheet_sign_rejected', 'sheet_submit', 'sheet_return', 'sheet_withdraw', 'sheet_confirm',
   'sheet_pdf', 'sheet_translation', 'sheet_zip', 'registry_export',
-  'report_generate', 'analytics_export',
+  'report_generate', 'report_download', 'analytics_export',
   'user_role_change', 'user_update', 'department_change', 'period_change', 'settings_change',
   'template_change', 'template_publish', 'catalog_change',
 ];

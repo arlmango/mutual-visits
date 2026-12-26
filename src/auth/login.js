@@ -48,6 +48,7 @@ async function startSession(req, user, details) {
   const { returnTo } = req.session;
   await new Promise((resolve, reject) => req.session.regenerate((e) => (e ? reject(e) : resolve())));
   req.session.userId = String(user._id); // сессия хранится как JSON
+  req.session.loginAt = Date.now();
   if (returnTo) req.session.returnTo = returnTo;
   req.user = user;
   await audit(req, 'login', { objectType: 'user', objectId: user._id, details });
@@ -64,7 +65,7 @@ export async function loginWithIinHash(req, iinHash) {
     await audit(req, 'login_denied', { objectType: 'user', objectId: user?._id ?? null, details: { reason, method: 'ecp' } });
     throw new AppError(403, `err_${reason}`);
   }
-  await users.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
+  await users.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date(), iinVerified: true } });
   await startSession(req, user, { method: 'ecp' });
   return user;
 }

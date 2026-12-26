@@ -106,10 +106,13 @@ test('периоды: пересечение дат отклоняется, но
 });
 
 test('после входа открывается страница, на которую вела ссылка', { skip }, async () => {
-  const agent = request.agent(app);
-  await agent.get('/notifications').expect(302).expect('location', '/login');
-  const csrf = /name="csrf-token" content="([^"]+)"/.exec((await agent.get('/login')).text)[1];
-  await agent.post('/auth/demo').type('form').send({ _csrf: csrf, userId: String(fx.observer._id) }).expect(302).expect('location', '/notifications');
+  for (const url of ['/notifications', '/profile', '/my/observed']) {
+    const agent = request.agent(app);
+    await agent.get(url).expect(302).expect('location', '/login');
+    await agent.get(`/api/sheets/${fx.observer._id}/check`).expect(401); // не страница: адрес возврата не меняет
+    const csrf = /name="csrf-token" content="([^"]+)"/.exec((await agent.get('/login')).text)[1];
+    await agent.post('/auth/demo').type('form').send({ _csrf: csrf, userId: String(fx.observer._id) }).expect(302).expect('location', url);
+  }
 });
 
 test('устаревшая вкладка: вход просит повторить, остальные формы объясняют причину', { skip }, async () => {

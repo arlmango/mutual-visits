@@ -1,13 +1,12 @@
 // Вход: OpenID Connect (Authorization Code + PKCE) или демо-режим без IdP.
-import crypto from 'node:crypto';
 import { Router } from 'express';
 import * as oidc from 'openid-client';
 import { config } from '../config.js';
 import { getDb } from '../db/client.js';
 import { loginWithClaims, loginWithIinHash } from '../auth/login.js';
-import { ncanodeProvider } from '../services/signature/ncanode.js';
-import { iinCrypto } from '../services/iinCrypto.js';
+import { issueChallenge, verifyChallenge } from '../services/ecpChallenge.js';
 import { audit } from '../services/audit.js';
+import { getSettings } from '../services/settings.js';
 import { LANGS } from '../domain/formTemplate.js';
 import { AppError } from '../errors.js';
 import { toId } from '../services/sheets.js';
@@ -40,35 +39,27 @@ r.get('/login', async (req, res) => {
   const demoUsers = config.authMode === 'demo'
     ? await getDb().collection('users').find({ active: true }, { projection: { fullName: 1, email: 1, roles: 1, position: 1 } }).sort({ fullName: 1 }).toArray()
     : [];
-  res.render('login', { demoUsers, ecpLogin: config.ecpLogin, error: /^(sig)?err_[a-z_]+$/.test(req.query.error) ? res.locals.t(String(req.query.error)) : null });
+  const domains = (await getSettings()).allowedDomains.map((d) => `@${d}`).join(', ');
+  const code = /^(sig)?err_[a-z_]+$/.test(req.query.error) ? String(req.query.error) : null;
+  res.render('login', { demoUsers, domains, code, ecpLogin: config.ecpLogin, error: code && res.locals.t(code, { domains }) });
 });
-
-const ECP_TTL_MS = 5 * 60_000;
 
 /** Одноразовая строка, которую пользователь подписывает своим ключом. */
 r.get('/auth/ecp/challenge', (req, res) => {
   if (!config.ecpLogin) throw new AppError(404, 'err_not_found');
-  const text = `Вход в систему взаимопосещений ${config.baseUrl}\n${crypto.randomBytes(32).toString('hex')}`;
-  const data = Buffer.from(text).toString('base64');
-  req.session.ecp = { data, expires: Date.now() + ECP_TTL_MS };
-  res.json({ data, anyChain: config.ncalayerAnyChain });
+  res.json(issueChallenge(req, 'login'));
 });
 
 r.post('/auth/ecp', async (req, res) => {
   if (!config.ecpLogin) throw new AppError(404, 'err_not_found');
-  const challenge = req.session.ecp;
-  delete req.session.ecp; // одна попытка на одну строку
   const fail = (code) => res.redirect(`/login?error=${code}`);
-  if (!challenge || challenge.expires < Date.now()) return fail('err_ecp_expired');
-  const v = await ncanodeProvider.verify({
-    cmsBase64: req.body.cms, docBuffer: Buffer.from(challenge.data, 'base64'), iinHashOf: iinCrypto.hash, login: true,
-  });
+  const v = await verifyChallenge(req, 'login');
   if (!v.ok) {
-    await audit(req, 'login_denied', { details: { reason: v.error, method: 'ecp' } });
-    return fail(`sigerr_${v.error}`);
+    if (v.denied) await audit(req, 'login_denied', { details: { reason: v.denied, method: 'ecp' } });
+    return fail(v.error);
   }
   try {
-    await loginWithIinHash(req, v.cert.iinHash);
+    await loginWithIinHash(req, v.iinHash);
   } catch (e) {
     if (e instanceof AppError) return fail(e.code);
     throw e;
@@ -86,7 +77,7 @@ r.post('/auth/demo', async (req, res) => {
     claims = { sub: u.oidcSub ?? `demo|${u.email}`, email: u.email, name: u.fullName };
   } else {
     const email = String(req.body.email ?? '').trim().toLowerCase().slice(0, 254);
-    if (!/^[^@\s]+@[^@\s]+$/.test(email)) throw new AppError(400, 'err_domain');
+    if (!/^[^@\s]+@[^@\s]+$/.test(email)) return res.redirect('/login?error=err_domain');
     claims = { sub: `demo|${email}`, email, name: String(req.body.fullName ?? '').trim().slice(0, 300) || email };
   }
   try {

@@ -5,7 +5,7 @@ import express from 'express';
 import session from 'express-session';
 import MongoStore from 'connect-mongo';
 import helmet from 'helmet';
-import { rateLimit } from 'express-rate-limit';
+import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 import { config } from './config.js';
 import { getClient } from './db/client.js';
 import { loadUser, csrf } from './auth/middleware.js';
@@ -25,7 +25,27 @@ const require = createRequire(import.meta.url);
 const fontDir = (name) => path.dirname(require.resolve(`@fontsource-variable/${name}/index.css`));
 const chartJsPath = path.join(path.dirname(require.resolve('chart.js')), 'chart.umd.min.js');
 
-export function createApp({ sessionStore } = {}) {
+/** Лимиты за минуту. По пользователю, а не только по IP: весь университет выходит в сеть с одного адреса. */
+const LIMITS = { ip: 1500, login: 200, verify: 60, user: 300, heavy: 20 };
+const limiter = (limit, byUser = false) => rateLimit({
+  windowMs: 60_000, limit, standardHeaders: 'draft-8', legacyHeaders: false,
+  skip: (req) => byUser && !req.user, // гостей ограничивает лимит по IP
+  keyGenerator: (req) => (byUser && req.user ? `u:${req.user._id}` : ipKeyGenerator(req.ip)),
+  handler: (req, res, next) => next(new AppError(429, 'err_rate')),
+});
+
+/**
+ * Демо-вход без пароля доступен только с этого компьютера, но чужой сайт может направить
+ * своё имя на 127.0.0.1 (DNS rebinding) и открыть приложение как «свой» адрес. Поэтому Host сверяется.
+ */
+function demoHostOnly(req, res, next) {
+  const own = ['localhost', '127.0.0.1', '[::1]', new URL(config.baseUrl).hostname];
+  const host = String(req.headers.host ?? '').toLowerCase().replace(/:\d+$/, '');
+  if (own.includes(host)) return next();
+  return res.status(421).type('text/plain').send('Неизвестный адрес сайта. Укажите его в BASE_URL.');
+}
+
+export function createApp({ sessionStore, limits = config.isTest ? null : LIMITS } = {}) {
   const app = express();
   app.set('views', path.join(dir, 'views'));
   app.set('view engine', 'ejs');
@@ -33,6 +53,7 @@ export function createApp({ sessionStore } = {}) {
   app.disable('x-powered-by');
   Object.assign(app.locals, viewHelpers, { assetVersion: Date.now().toString(36) }); // сброс кэша стилей при перезапуске
 
+  if (config.authMode === 'demo') app.use(demoHostOnly);
   app.use(helmet({
     contentSecurityPolicy: {
       directives: {
@@ -50,10 +71,15 @@ export function createApp({ sessionStore } = {}) {
     hsts: config.isProd,
   }));
 
-  if (!config.isTest) {
-    app.use(rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: 'draft-8', legacyHeaders: false }));
-    app.use(['/auth', '/login'], rateLimit({ windowMs: 60_000, limit: 30 }));
-    app.use(['/verify'], rateLimit({ windowMs: 60_000, limit: 30 }));
+  app.use((req, res, next) => {
+    res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+    next();
+  });
+
+  if (limits) {
+    app.use(limiter(limits.ip));
+    app.use(['/auth', '/login'], limiter(limits.login));
+    app.use('/verify', limiter(limits.verify));
   }
 
   app.use('/static', express.static(path.join(dir, 'public'), { maxAge: '1h' }));
@@ -73,11 +99,19 @@ export function createApp({ sessionStore } = {}) {
     saveUninitialized: false,
     rolling: true, // сессия истекает после 8 часов неактивности
     store: sessionStore ?? MongoStore.create({ client: getClient(), dbName: config.mongoDb, collectionName: 'sessions', ttl: config.sessionIdleHours * 3600 }),
-    cookie: { httpOnly: true, sameSite: 'lax', secure: config.isProd, maxAge: config.sessionIdleHours * 3600 * 1000 },
+    cookie: { httpOnly: true, sameSite: 'lax', secure: config.secureCookies, maxAge: config.sessionIdleHours * 3600 * 1000 },
   }));
 
   app.use(loadUser);
   app.use(csrf);
+
+  if (limits) {
+    app.use(limiter(limits.user, true));
+    // проверка подписи в NCANode, сверка ИИН и большие выгрузки: дорого или даёт подбирать значения
+    const heavy = limiter(limits.heavy, true);
+    app.post(['/sheets/:id/sign', '/sheets/:id/confirm', '/profile', '/profile/ecp', '/admin/reports'], heavy);
+    app.get(['/admin/registry/export.xlsx', '/admin/registry/export.zip', '/admin/analytics/export.xlsx'], heavy);
+  }
 
   app.use(authRoutes);
   app.use(profileRoutes);

@@ -30,6 +30,7 @@ export const COLLECTIONS = {
         iinEnc: strOrNull, // AES-256-GCM, открытым текстом ИИН не хранится
         iinHash: strOrNull, // HMAC-SHA256 для сверки с сертификатом
         iinMasked: strOrNull,
+        iinVerified: { bsonType: 'bool' }, // ИИН подтверждён ключом ЭЦП: сменить его может только администратор
         departmentId: oidOrNull,
         headOfDepartmentId: oidOrNull, // зона видимости руководителя
         position: strOrNull,
@@ -178,6 +179,8 @@ export const INDEXES = {
   users: [
     [{ oidcSub: 1 }, { unique: true, partialFilterExpression: { oidcSub: { $type: 'string' } } }],
     [{ email: 1 }, { unique: true }],
+    // один человек — один профиль: иначе он подписал бы лист за обе стороны
+    [{ iinHash: 1 }, { unique: true, partialFilterExpression: { iinHash: { $type: 'string' } } }],
     [{ departmentId: 1, roles: 1, profileComplete: 1, active: 1 }],
     [{ fullName: 1 }],
   ],
@@ -211,7 +214,15 @@ export async function ensureSchema(db) {
     }
   }
   for (const [name, list] of Object.entries(INDEXES)) {
-    for (const [keys, opts] of list) await db.collection(name).createIndex(keys, opts ?? {});
+    for (const [keys, opts] of list) {
+      try {
+        await db.collection(name).createIndex(keys, opts ?? {});
+      } catch (e) {
+        // старая база с повторами ИИН: сервер запускается, повторы разбирает администратор
+        if (e.code !== 11000 || !keys.iinHash) throw e;
+        console.error('В базе есть профили с одинаковым ИИН. Сбросьте лишний ИИН в разделе «Пользователи».');
+      }
+    }
   }
 }
 

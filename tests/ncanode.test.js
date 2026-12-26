@@ -133,6 +133,25 @@ test('ЭЦП: отклонение неподходящих подписей, з
   config.ncanodeUrl = saved;
 });
 
+test('один человек не подписывает лист с обеих сторон из двух профилей', { skip }, async () => {
+  const users = fx.db.collection('users');
+  const res = await form(clients.observer, '/sheets', { observedId: String(fx.observed._id), lang: 'ru' }).expect(302);
+  const id = res.headers.location.split('/').pop();
+  await putJson(clients.observer, `/api/sheets/${id}`, fullContent()).expect(200);
+  await form(clients.observer, `/sheets/${id}/sign`, { cms: pki.sign((await signData(clients.observer, id)).pdf, keys.observer) }).expect(302);
+  assert.equal((await users.findOne({ _id: fx.observer._id })).iinVerified, true, 'подпись подтвердила ИИН');
+
+  const own = ({ iinEnc, iinHash, iinMasked }) => ({ iinEnc, iinHash, iinMasked });
+  await users.updateOne({ _id: fx.observer._id }, { $set: { iinEnc: null, iinHash: null, iinMasked: null } });
+  await users.updateOne({ _id: fx.observed._id }, { $set: own(fx.observer) });
+  const { pdf } = await signData(clients.observed, id);
+  const refused = await form(clients.observed, `/sheets/${id}/confirm`, { cms: pki.sign(pdf, keys.observer), comment: '' }).expect(302);
+  assert.equal(signError(refused), 'sigerr_same_person');
+  assert.equal((await fx.db.collection('sheets').findOne({ _id: new ObjectId(id) })).status, 'pending');
+  await users.updateOne({ _id: fx.observed._id }, { $set: own(fx.observed) });
+  await users.updateOne({ _id: fx.observer._id }, { $set: own(fx.observer) });
+});
+
 test('в базе нет открытого ИИН из сертификата', { skip }, async () => {
   const { getDb } = await import('../src/db/client.js');
   const docs = await getDb().collection('signatures').find().toArray();
@@ -165,4 +184,54 @@ test('вход по ЭЦП: только свой профиль, однораз
   assert.match((await attempt(unknown)).location, /err_ecp_unknown/);
   config.ecpLogin = false;
   await request(app).get('/auth/ecp/challenge').expect(404);
+});
+
+test('привязка ЭЦП: ИИН берётся из ключа, вводить его не нужно', { skip }, async () => {
+  const users = fx.db.collection('users');
+  const cleared = { iinEnc: null, iinHash: null, iinMasked: null, profileComplete: false };
+  await users.updateOne({ _id: fx.stranger._id }, { $set: cleared });
+  const c = await loginAs(app, fx.stranger);
+  const link = async (signer, { from = '/profile/ecp/challenge' } = {}) => {
+    const { body } = await c.agent.get(from).expect(200);
+    const res = await form(c, '/profile/ecp', { cms: pki.sign(Buffer.from(body.data, 'base64'), signer) }).expect(302);
+    return res.headers.location;
+  };
+  const stored = () => users.findOne({ _id: fx.stranger._id });
+
+  const page = await c.agent.get('/profile').expect(200);
+  assert.match(page.text, /Привязать ЭЦП/);
+  assert.equal(await link(keys.observer), '/profile?error=err_ecp_linked', 'ключ уже привязан к другому профилю');
+  assert.equal(await link(keys.observerRevoked), '/profile?error=sigerr_revoked');
+  config.ecpLogin = true;
+  assert.equal(await link(keys.stranger, { from: '/auth/ecp/challenge' }), '/profile?error=err_ecp_expired', 'подпись для входа не годится для привязки');
+  config.ecpLogin = false;
+  assert.equal((await form(c, '/profile/ecp', { cms: 'x' }).expect(302)).headers.location, '/profile?error=err_ecp_expired', 'без строки');
+  assert.equal((await stored()).iinHash, null);
+
+  assert.equal(await link(keys.stranger), '/profile?linked=1');
+  const u = await stored();
+  const iin = iinCrypto.decrypt(fx.stranger.iinEnc);
+  assert.equal(u.iinHash, iinCrypto.hash(iin));
+  assert.equal(iinCrypto.decrypt(u.iinEnc), iin);
+  assert.equal(u.profileComplete, true);
+  const done = (await c.agent.get('/profile?linked=1').expect(200)).text;
+  assert.match(done, /ЭЦП привязана/);
+  assert.ok(!done.includes(iin), 'на странице только маска');
+  const log = await fx.db.collection('auditLog').find({ objectId: fx.stranger._id }).toArray();
+  assert.ok(!JSON.stringify(log).includes(iin));
+
+  // захваченная сессия не привяжет к профилю другой ключ
+  const foreign = pki.cert({ issuer: pki.ca('Test NCA RK 3'), iin: '900101300015', cn: 'Чужой' });
+  assert.equal(await link(foreign), '/profile?error=err_iin_locked');
+
+  // ИИН, вписанный кем-то вручную, уступает владельцу ключа
+  await users.updateOne({ _id: fx.stranger._id }, { $set: { ...cleared, iinVerified: false } });
+  await users.updateOne({ _id: fx.head._id }, { $set: { iinEnc: fx.stranger.iinEnc, iinHash: fx.stranger.iinHash, iinMasked: fx.stranger.iinMasked } });
+  assert.equal(await link(keys.stranger), '/profile?linked=1');
+  assert.equal((await users.findOne({ _id: fx.head._id })).iinHash, null);
+  assert.equal((await stored()).iinVerified, true);
+
+  config.signatureMode = 'demo';
+  await c.agent.get('/profile/ecp/challenge').expect(404);
+  config.signatureMode = 'ncanode';
 });

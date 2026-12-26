@@ -29,6 +29,8 @@
 <div class="charts">
   <% chart('c-month', t('visits_by_month'), { type: 'bar', labels: a.byMonth.map((x) => x._id), datasets: [{ label: t('total_visits'), data: a.byMonth.map((x) => x.n) }] }); %>
   <% chart('c-dept', t('visits_by_dept'), { type: 'bar', horizontal: true, labels: a.byDept.map((x) => L(x.name)), datasets: [{ label: t('total_visits'), data: a.byDept.map((x) => x.n) }] }); %>
+  <% chart('c-lesson', rt('lesson_types'), { type: 'bar', horizontal: true, labels: Object.keys(a.lessonTypes).map((k) => tr.lessonTypes[k]), datasets: [{ label: 'n', data: Object.values(a.lessonTypes) }] }); %>
+  <% chart('c-visit', rt('visit_types'), { type: 'bar', horizontal: true, labels: Object.keys(a.visitTypes).map((k) => tr.visitTypes[k]), datasets: [{ label: 'n', data: Object.values(a.visitTypes) }] }); %>
   <% chart('c-sections', t('avg_sections'), { type: 'bar', horizontal: true, max: 3, labels: a.sections.map((s) => tr.sections[s.code]), datasets: [{ label: t('section_avg'), data: a.sections.map((s) => s.avg) }] }); %>
   <% chart('c-criteria', t('avg_criteria'), { type: 'bar', max: 3, labels: a.criteria.map((c) => c.code), hints: a.criteria.map((c) => tr.criteria[c.code]), datasets: [{ label: t('section_avg'), data: a.criteria.map((c) => c.avg) }] }); %>
   <% chart('c-dist', t('score_dist'), { type: 'bar', stacked: true, ordinal: true, labels: a.criteria.map((c) => c.code), datasets: [0, 1, 2, 3].map((v) => ({ label: String(v), data: a.criteria.map((c) => c.dist[v]) })) }); %>

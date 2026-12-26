@@ -69,6 +69,7 @@ test('первый вход: домен вне разрешённых откло
   const csrf = /name="csrf-token" content="([^"]+)"/.exec((await a.get('/login')).text)[1];
   const bad = await a.post('/auth/demo').type('form').send({ _csrf: csrf, email: 'evil@gmail.com', fullName: 'X' }).expect(302);
   assert.match(bad.headers.location, /error=err_domain/);
+  assert.match((await a.get(bad.headers.location).expect(200)).text, /заканчивается на @example\.edu\.kz/);
   assert.equal(await fx.db.collection('users').countDocuments({ email: 'evil@gmail.com' }), 0);
   assert.ok(await fx.db.collection('auditLog').findOne({ action: 'login_denied', 'details.email': 'evil@gmail.com' }));
   await a.post('/auth/demo').type('form').send({ _csrf: csrf, email: 'new.person@example.edu.kz', fullName: 'Новый', roles: 'admin' }).expect(302);

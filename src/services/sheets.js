@@ -99,8 +99,10 @@ export async function saveDraft(req, sheetIdRaw, input) {
   const content = sanitizeContent(input);
   const period = await periodForDate(content.general.date ?? undefined);
   const db = getDb();
+  // форма из старой вкладки не должна затереть более свежий черновик
+  const known = Number.isInteger(input?.revision) ? { revision: input.revision } : {};
   const r = await db.collection('sheets').findOneAndUpdate(
-    { _id: sheetId, observerId: req.user._id, status: { $in: EDITABLE_STATUSES }, deletedAt: { $exists: false } },
+    { _id: sheetId, observerId: req.user._id, status: { $in: EDITABLE_STATUSES }, deletedAt: { $exists: false }, ...known },
     { $set: { ...content, periodId: period?._id ?? null, updatedAt: new Date() }, $inc: { revision: 1 } },
     { returnDocument: 'after' },
   );

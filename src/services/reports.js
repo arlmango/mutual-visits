@@ -5,6 +5,7 @@ import { buildReport } from './exports.js';
 import { putFile } from './files.js';
 import { notify } from './notifications.js';
 import { audit } from './audit.js';
+import { AppError } from '../errors.js';
 import { filterToQuery } from './filters.js';
 import { localDay } from '../localTime.js';
 
@@ -15,6 +16,10 @@ export async function failInterruptedReports() {
 
 export async function startReport(req, f, lang) {
   const db = getDb();
+  // отчёт строится по всей базе: второй подряд от того же автора ждёт завершения первого
+  if (await db.collection('reports').findOne({ authorId: req.user._id, status: 'pending', createdAt: { $gt: new Date(Date.now() - 10 * 60_000) } })) {
+    throw new AppError(409, 'err_report_busy');
+  }
   const doc = {
     params: { query: filterToQuery(f), lang }, authorId: req.user._id, authorName: req.user.fullName,
     status: 'pending', createdAt: new Date(),

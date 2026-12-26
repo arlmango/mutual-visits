@@ -1,14 +1,18 @@
 // Конфигурация из переменных окружения (см. .env.example).
 import 'dotenv/config';
+import { DEV_SECRETS } from './devSecrets.js';
 
 const env = process.env;
 const isProd = env.NODE_ENV === 'production';
 
-function required(name, devDefault) {
+// С настоящими людьми (вход через IdP или ЭЦП) нужны свои секреты, даже если NODE_ENV не production.
+const realPeople = isProd || env.AUTH_MODE === 'oidc' || env.SIGNATURE_MODE === 'ncanode';
+
+function secret(name) {
   const v = env[name];
-  if (v) return v;
-  if (isProd || devDefault === undefined) throw new Error(`Не задана переменная окружения ${name}`);
-  return devDefault;
+  if (v && (v !== DEV_SECRETS[name] || !realPeople)) return v;
+  if (realPeople && env.NODE_ENV !== 'test') throw new Error(`Не задан свой секрет ${name}. Создайте секреты: npm run secrets`);
+  return DEV_SECRETS[name];
 }
 
 export const config = {
@@ -19,10 +23,13 @@ export const config = {
   baseUrl: (env.BASE_URL ?? `http://localhost:${env.PORT ?? 3000}`).replace(/\/$/, ''),
   mongoUri: env.MONGODB_URI ?? 'mongodb://127.0.0.1:27017',
   mongoDb: env.MONGODB_DB ?? 'mutual_visits',
-  sessionSecret: required('SESSION_SECRET', 'dev-only-session-secret-change-me'),
-  iinEncKey: required('IIN_ENC_KEY', 'dev-only-iin-encryption-key'),
-  iinHmacKey: required('IIN_HMAC_KEY', 'dev-only-iin-hmac-key'),
+  sessionSecret: secret('SESSION_SECRET'),
+  iinEncKey: secret('IIN_ENC_KEY'),
+  iinHmacKey: secret('IIN_HMAC_KEY'),
   sessionIdleHours: 8,
+  sessionMaxHours: 24, // даже активная сессия требует нового входа раз в сутки
+  // cookie только по HTTPS: в production и везде, где внешний адрес — https
+  secureCookies: isProd || /^https:/i.test(env.BASE_URL ?? ''),
   timeZone: env.TIME_ZONE || 'Asia/Almaty', // «сегодня», рабочие дни и показ времени
   trustProxy: env.TRUST_PROXY === '1',
 
@@ -69,3 +76,4 @@ if (config.authMode === 'demo') config.host ??= '127.0.0.1';
 if (config.isProd && config.authMode === 'demo' && env.ALLOW_DEMO_IN_PRODUCTION !== '1') {
   throw new Error('AUTH_MODE=demo запрещён при NODE_ENV=production');
 }
+if (config.secureCookies && !config.trustProxy && !config.isTest) console.warn('Адрес https, но TRUST_PROXY не равен 1: за обратным прокси вход работать не будет');

@@ -10,6 +10,7 @@ import { parseDate } from '../domain/validation.js';
 import { audit } from '../services/audit.js';
 import { getSettings, updateSettings, periodForDate } from '../services/settings.js';
 import { toId } from '../services/sheets.js';
+import { NO_IIN } from './profile.js';
 
 const r = Router();
 r.use('/admin', requireAuth);
@@ -47,6 +48,15 @@ r.post('/admin/users/:id', admin, async (req, res) => {
   }
   await audit(req, 'user_update', { objectType: 'user', objectId: id, details: { active: set.active, departmentId: set.departmentId, headOfDepartmentId: set.headOfDepartmentId } });
   if (!set.active) await db.collection('sessions').deleteMany({ session: { $regex: `"userId":"${id}"` } });
+  res.redirect('/admin/users');
+});
+
+/** Человек сменил ИИН или привязал не тот ключ: сам он этого исправить не может (см. profile.js). */
+r.post('/admin/users/:id/iin-reset', admin, async (req, res) => {
+  const id = toId(req.params.id);
+  const { matchedCount } = await getDb().collection('users').updateOne({ _id: id }, { $set: NO_IIN });
+  if (!matchedCount) throw new AppError(404, 'err_not_found');
+  await audit(req, 'user_update', { objectType: 'user', objectId: id, details: { iinReset: true } });
   res.redirect('/admin/users');
 });
 

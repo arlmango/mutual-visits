@@ -77,7 +77,9 @@ function readSigner(signer, iinHashOf, { login = false } = {}) {
   if (!error && !login && cert.keyUsage && cert.keyUsage !== 'SIGN') error = 'key_usage';
   if (!error && info.notAfter && info.notAfter < (tspTime ?? new Date())) error = 'expired';
   if (!error && !login && !tspTime) error = 'tsp'; // ТЗ: CAdES с меткой времени TSP обязательна
-  return { cert: info, tspTime, error };
+  // «good» — только если NCANode прямо сообщил ответ OCSP; иначе отметка об OCSP не ставится
+  const ocsp = (cert.revocations ?? []).some((x) => x.by === 'OCSP' && x.revoked === false) ? 'good' : null;
+  return { cert: info, tspTime, error, ocsp };
 }
 
 export const ncanodeProvider = {
@@ -108,7 +110,7 @@ export const ncanodeProvider = {
     if (s.error === 'invalid') reject(`статус ${signers[0].status}, ${signers[0].subIndication}`);
     if (s.error) return { ok: false, error: s.error, cert: s.cert, ocsp: s.error === 'revoked' ? 'revoked' : null };
     if (res.body.valid !== true) return { ...reject('NCANode: valid=false'), cert: s.cert };
-    return { ok: true, cert: s.cert, ocsp: 'good', chain: 'trusted', tspTime: s.tspTime, cms: der };
+    return { ok: true, cert: s.cert, ocsp: s.ocsp, chain: 'trusted', tspTime: s.tspTime, cms: der };
   },
 
   /** Один контейнер CMS с подписями наблюдателя и посещённого (обе — над тем же PDF). */
